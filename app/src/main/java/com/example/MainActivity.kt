@@ -20,6 +20,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,6 +28,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Dashboard
@@ -36,7 +38,6 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -126,6 +127,7 @@ class MainActivity : ComponentActivity() {
     private var widgetGpsPromptTrigger by mutableIntStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        setTheme(R.style.Theme_MyApplication)
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         checkWidgetGpsIntent(intent)
@@ -178,6 +180,10 @@ fun MotoOdoMainApp(
     val settingsState by viewModel.settingsState.collectAsStateWithLifecycle()
     val tripsState by viewModel.tripsState.collectAsStateWithLifecycle()
     val statisticsState by viewModel.statisticsState.collectAsStateWithLifecycle()
+    val explorationState by viewModel.explorationState.collectAsStateWithLifecycle()
+    val maintenanceState by viewModel.maintenanceState.collectAsStateWithLifecycle()
+    val milestonesState by viewModel.milestonesState.collectAsStateWithLifecycle()
+    val fuelConfigsState by viewModel.fuelConfigsState.collectAsStateWithLifecycle()
     val snackbarMessage by viewModel.snackbarMessage.collectAsStateWithLifecycle()
 
     var currentTab by rememberSaveable { mutableStateOf(MotoOdoTab.DASHBOARD) }
@@ -381,11 +387,11 @@ fun MotoOdoMainApp(
         contentWindowInsets = WindowInsets.safeDrawing,
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         bottomBar = {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                HorizontalDivider(thickness = 1.dp, color = cs.outline)
+            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)) {
                 NavigationBar(
                     containerColor = cs.surface,
-                    tonalElevation = 0.dp
+                    tonalElevation = 0.dp,
+                    modifier = Modifier.clip(RoundedCornerShape(28.dp))
                 ) {
                     MotoOdoTab.entries.forEach { tab ->
                         val isSelected = currentTab == tab
@@ -426,6 +432,9 @@ fun MotoOdoMainApp(
                     telemetryState = telemetryState,
                     settingsState = settingsState,
                     hasLocationPermission = hasLocationPermission,
+                    statistics = statisticsState,
+                    explorationPoints = explorationState,
+                    maintenance = maintenanceState,
                     onRequestPermissionsAndStart = requestPermissionsAndStartTracking,
                     onStopAutoTracking = { viewModel.stopAutoTracking(context) },
                     onOpenLocationSettings = { promptEnableGpsAutomatically() },
@@ -445,6 +454,8 @@ fun MotoOdoMainApp(
                     trips = tripsState,
                     totalPermanentOdometerKm = telemetryState.totalOdometerKm,
                     speedUnit = settingsState.speedUnit,
+                    explorationPoints = explorationState,
+                    milestones = milestonesState,
                     onDeleteTrip = { id -> viewModel.deleteSingleTrip(id) },
                     onDeleteAllTrips = { viewModel.deleteAllTripsHistory() },
                     onStartSimulationFromEmpty = {},
@@ -465,6 +476,8 @@ fun MotoOdoMainApp(
                     settingsState = settingsState,
                     totalOdometerKm = telemetryState.totalOdometerKm,
                     tripOdometerKm = telemetryState.tripOdometerKm,
+                    maintenance = maintenanceState,
+                    fuelConfig = fuelConfigsState.firstOrNull(),
                     onToggleAutoTracking = { enabled ->
                         if (enabled) {
                             requestPermissionsAndStartTracking()
@@ -491,6 +504,13 @@ fun MotoOdoMainApp(
                     onOpenBatterySettingsClick = {
                         openBatteryOptimizationSettings(context)
                     },
+                    onMilestoneIntervalSelected = { viewModel.setMilestoneInterval(it) },
+                    onMaintenanceUpdate = { type, thresholds, lastOdo, lastDate, days ->
+                        viewModel.updateMaintenance(type, thresholds, lastOdo, lastDate, days)
+                    },
+                    onMaintenanceReset = { viewModel.resetMaintenance(it) },
+                    onFuelConfigChanged = { consumption, price, fuelType -> viewModel.setFuelConfig(consumption, price, fuelType) },
+                    onDeleteExplorationData = { viewModel.deleteExplorationData() },
                     modifier = Modifier.padding(innerPadding)
                 )
             }

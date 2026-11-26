@@ -19,4 +19,7 @@
     <string name="notif_channel_desc">Notifikasi permanen odometer dan speedometer real-time saat Auto Tracking aktif</string>
     <string name="notif_action_open">Buka Aplikasi</string>
     <string name="notif_action_stop">Hentikan Auto Tracking</string>
+    <string name="widget_4x2_description">MOTO ODO 4×2 dengan odometer, maintenance, dan Exploration Map</string>
+    <string name="widget_tracking_toggle">Aktifkan atau matikan Auto Tracking</string>
+    <string name="widget_open_exploration">Buka Exploration Map</string>
 </resources>

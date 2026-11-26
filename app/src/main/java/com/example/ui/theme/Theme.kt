@@ -38,15 +38,15 @@ private val MotoOdoLightColorScheme = lightColorScheme(
 )
 
 private val MotoOdoDarkColorScheme = darkColorScheme(
-    primary = DarkGreen,
+    primary = MotoPrimary,
     onPrimary = Color(0xFF07291A),
-    primaryContainer = Color(0xFF143527),
-    onPrimaryContainer = DarkGreen,
-    secondary = DarkBlue,
+    primaryContainer = Color(0xFF173B2D),
+    onPrimaryContainer = MotoPrimary,
+    secondary = MotoHistoricalRoute,
     onSecondary = Color(0xFF0A2246),
     secondaryContainer = Color(0xFF1B2D48),
-    onSecondaryContainer = DarkBlue,
-    tertiary = DarkRed,
+    onSecondaryContainer = MotoHistoricalRoute,
+    tertiary = MotoWarning,
     onTertiary = Color.White,
     background = DarkBackground,
     onBackground = DarkTextPrimary,
@@ -55,7 +55,7 @@ private val MotoOdoDarkColorScheme = darkColorScheme(
     surfaceVariant = DarkSurfaceElevated,
     onSurfaceVariant = DarkTextSecondary,
     outline = DarkBorder,
-    error = DarkRed,
+    error = MotoDanger,
     onError = Color.White
 )
 

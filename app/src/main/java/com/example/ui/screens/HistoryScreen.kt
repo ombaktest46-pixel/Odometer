@@ -54,8 +54,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.RouteJsonCodec
+import com.example.data.ExplorationPointEntity
+import com.example.data.MilestoneEntity
 import com.example.data.TripEntity
 import com.example.model.SpeedUnit
+import com.example.model.RouteMilestone
 import com.example.model.TelemetryFormatter
 import com.example.ui.components.MiniRoutePreviewCanvas
 import com.example.ui.components.MotoCard
@@ -70,6 +73,8 @@ fun HistoryScreen(
     trips: List<TripEntity>,
     totalPermanentOdometerKm: Double,
     speedUnit: SpeedUnit,
+    explorationPoints: List<ExplorationPointEntity> = emptyList(),
+    milestones: List<MilestoneEntity> = emptyList(),
     onDeleteTrip: (Long) -> Unit,
     onDeleteAllTrips: () -> Unit,
     onStartSimulationFromEmpty: () -> Unit = {},
@@ -88,6 +93,7 @@ fun HistoryScreen(
         TripDetailView(
             trip = selectedTrip!!,
             speedUnit = speedUnit,
+            milestones = milestones.filter { it.tripId == selectedTrip!!.id }.map { it.asRouteMilestone() },
             onBack = { selectedTrip = null },
             onDelete = {
                 onDeleteTrip(selectedTrip!!.id)
@@ -102,9 +108,15 @@ fun HistoryScreen(
         trips.firstOrNull { RouteJsonCodec.decodeRoutePoints(it.routePointsJson).isNotEmpty() }
             ?: trips.firstOrNull()
     }
-    val overviewRouteSegments = remember(trips) {
-        trips.mapNotNull { trip ->
-            RouteJsonCodec.decodeRoutePoints(trip.routePointsJson).takeIf { it.isNotEmpty() }
+    val overviewRouteSegments = remember(trips, explorationPoints) {
+        if (explorationPoints.isNotEmpty()) {
+            explorationPoints.groupBy { it.sessionStartMillis }.values.map { segment ->
+                segment.sortedBy { it.sequence }.map { point ->
+                    com.example.model.RoutePoint(point.latitude, point.longitude, point.speedKmh, point.timestampMillis)
+                }
+            }
+        } else {
+            trips.mapNotNull { trip -> RouteJsonCodec.decodeRoutePoints(trip.routePointsJson).takeIf { it.isNotEmpty() } }
         }
     }
     val overviewRoutePoints = remember(overviewRouteSegments) {
@@ -244,7 +256,8 @@ fun HistoryScreen(
                             routeSegments = overviewRouteSegments,
                             startLabel = latestTripWithRoute?.startCoordLabel ?: "Menunggu Rute GPS",
                             endLabel = latestTripWithRoute?.endCoordLabel ?: "Titik Parkir GPS",
-                            mapHeight = 220.dp
+                            mapHeight = 220.dp,
+                            milestones = milestones.map { it.asRouteMilestone() }
                         )
                     }
                 }
@@ -504,6 +517,7 @@ private fun TripSubMetric(label: String, value: String) {
 private fun TripDetailView(
     trip: TripEntity,
     speedUnit: SpeedUnit,
+    milestones: List<RouteMilestone>,
     onBack: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier
@@ -590,7 +604,8 @@ private fun TripDetailView(
                     routePoints = routePoints,
                     startLabel = trip.startCoordLabel,
                     endLabel = trip.endCoordLabel,
-                    mapHeight = 300.dp
+                    mapHeight = 300.dp,
+                    milestones = milestones
                 )
             }
 
@@ -630,6 +645,11 @@ private fun TripDetailView(
                             highlight = cs.secondary
                         )
                         DetailRow(
+                            label = "Kecepatan Terendah Bergerak",
+                            value = "${TelemetryFormatter.formatSpeedOneDecimal(trip.minMovingSpeedKmh, speedUnit.multiplier)} ${speedUnit.symbol}",
+                            highlight = cs.secondary
+                        )
+                        DetailRow(
                             label = "Kecepatan Maksimal",
                             value = "${TelemetryFormatter.formatSpeedOneDecimal(trip.maxSpeedKmh, speedUnit.multiplier)} ${speedUnit.symbol}",
                             highlight = cs.secondary
@@ -648,6 +668,13 @@ private fun TripDetailView(
         }
     }
 }
+
+private fun MilestoneEntity.asRouteMilestone() = RouteMilestone(
+    distanceMeters = distanceMeters,
+    lat = latitude,
+    lng = longitude,
+    timestamp = timestampMillis
+)
 
 @Composable
 private fun DetailRow(

@@ -26,6 +26,9 @@ import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.GpsFixed
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Build
+import androidx.compose.material.icons.outlined.LocalGasStation
+import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Palette
@@ -66,6 +69,11 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.GpsAccuracyFilter
+import com.example.data.FuelConfigEntity
+import com.example.model.MaintenanceSummary
+import com.example.model.MaintenanceThresholds
+import com.example.model.MaintenanceType
+import com.example.model.MilestoneInterval
 import com.example.model.PowerMode
 import com.example.model.SensitivityLevel
 import com.example.model.SettingsState
@@ -81,6 +89,8 @@ fun SettingsScreen(
     settingsState: SettingsState,
     totalOdometerKm: Double,
     tripOdometerKm: Double,
+    maintenance: List<MaintenanceSummary> = emptyList(),
+    fuelConfig: FuelConfigEntity? = null,
     onToggleAutoTracking: (Boolean) -> Unit,
     onThemeModeSelected: (ThemeMode) -> Unit,
     onSensitivitySelected: (SensitivityLevel) -> Unit,
@@ -94,6 +104,11 @@ fun SettingsScreen(
     onExportBackupClick: () -> Unit,
     onImportBackupClick: () -> Unit,
     onOpenBatterySettingsClick: () -> Unit,
+    onMilestoneIntervalSelected: (MilestoneInterval) -> Unit = {},
+    onMaintenanceUpdate: (MaintenanceType, MaintenanceThresholds, Double, Long, Int?) -> Unit = { _, _, _, _, _ -> },
+    onMaintenanceReset: (MaintenanceType) -> Unit = {},
+    onFuelConfigChanged: (Double, Double, String?) -> Unit = { _, _, _ -> },
+    onDeleteExplorationData: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val cs = MaterialTheme.colorScheme
@@ -102,6 +117,9 @@ fun SettingsScreen(
     }
     var showProtectedOdometerDialog by remember { mutableStateOf(false) }
     var showResetTripDialog by remember { mutableStateOf(false) }
+    var maintenanceToEdit by remember { mutableStateOf<MaintenanceType?>(null) }
+    var showFuelDialog by remember { mutableStateOf(false) }
+    var showDeleteExplorationDialog by remember { mutableStateOf(false) }
 
     Box(
         modifier = modifier
@@ -540,6 +558,76 @@ fun SettingsScreen(
                 }
             }
 
+            item {
+                SettingsGroupCard(icon = Icons.Outlined.Map, sectionTitle = "Exploration Map") {
+                    Text("Kilometer Milestone", style = MaterialTheme.typography.titleSmall, color = cs.onSurface)
+                    Spacer(Modifier.height(8.dp))
+                    MilestoneInterval.entries.forEach { interval ->
+                        SelectableOptionRow(
+                            title = interval.label,
+                            description = if (interval == MilestoneInterval.OFF) "Sembunyikan marker jarak" else "Marker memakai jarak valid trip odometer",
+                            selected = settingsState.milestoneInterval == interval,
+                            accentColor = cs.primary,
+                            onClick = { onMilestoneIntervalSelected(interval) },
+                            testTag = "milestone_${interval.name}"
+                        )
+                        Spacer(Modifier.height(7.dp))
+                    }
+                    TextButton(onClick = { showDeleteExplorationDialog = true }) {
+                        Text("Kelola / hapus data eksplorasi", color = cs.error)
+                    }
+                }
+            }
+
+            item {
+                SettingsGroupCard(icon = Icons.Outlined.Build, sectionTitle = "Kendaraan & Maintenance") {
+                    MaintenanceType.entries.forEach { type ->
+                        val summary = maintenance.firstOrNull { it.type == type }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(cs.surfaceVariant)
+                                .clickable { maintenanceToEdit = type }
+                                .padding(12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(type.label, style = MaterialTheme.typography.titleSmall, color = cs.onSurface)
+                                Text(
+                                    summary?.let { "${it.distanceSinceServiceKm.toInt()} km sejak terakhir • sisa ${it.remainingKm.toInt()} km" } ?: "Memuat konfigurasi",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.onSurfaceVariant
+                                )
+                            }
+                            Text("Atur", style = MaterialTheme.typography.labelLarge, color = cs.primary)
+                        }
+                        Spacer(Modifier.height(8.dp))
+                    }
+                }
+            }
+
+            item {
+                SettingsGroupCard(icon = Icons.Outlined.LocalGasStation, sectionTitle = "Automatic Fuel Tracker") {
+                    val activeFuel = fuelConfig
+                    Text(
+                        text = "${activeFuel?.kmPerLiter ?: 40.0} km/L • Rp${(activeFuel?.pricePerLiter ?: 10_000.0).toInt()}/L",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = cs.onSurface
+                    )
+                    Text(
+                        "Perubahan disimpan dengan tanggal efektif agar estimasi historis tidak berubah diam-diam.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedButton(onClick = { showFuelDialog = true }, modifier = Modifier.fillMaxWidth()) {
+                        Text("Atur konsumsi & harga bensin")
+                    }
+                }
+            }
+
             // 5. SYSTEM: Notifications, Backup & Restore, About application, Application version
             item {
                 SettingsGroupCard(
@@ -777,6 +865,116 @@ fun SettingsScreen(
             }
         )
     }
+
+    maintenanceToEdit?.let { type ->
+        val current = maintenance.firstOrNull { it.type == type }
+        MaintenanceEditDialog(
+            type = type,
+            current = current,
+            currentOdometerKm = totalOdometerKm,
+            onDismiss = { maintenanceToEdit = null },
+            onSave = { thresholds, lastOdo, intervalDays ->
+                onMaintenanceUpdate(type, thresholds, lastOdo, current?.lastServiceAtMillis ?: System.currentTimeMillis(), intervalDays)
+                maintenanceToEdit = null
+            },
+            onReset = {
+                onMaintenanceReset(type)
+                maintenanceToEdit = null
+            }
+        )
+    }
+
+    if (showFuelDialog) {
+        FuelConfigDialog(
+            current = fuelConfig,
+            onDismiss = { showFuelDialog = false },
+            onSave = { consumption, price, fuelType ->
+                onFuelConfigChanged(consumption, price, fuelType)
+                showFuelDialog = false
+            }
+        )
+    }
+
+    if (showDeleteExplorationDialog) {
+        AlertDialog(
+            onDismissRequest = { showDeleteExplorationDialog = false },
+            title = { Text("Hapus data Exploration Map?") },
+            text = { Text("Riwayat perjalanan dan odometer permanen tidak ikut dihapus. Tindakan ini hanya menghapus jejak eksplorasi dan milestone tersimpan.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showDeleteExplorationDialog = false
+                    onDeleteExplorationData()
+                }) { Text("Hapus Exploration", color = cs.error) }
+            },
+            dismissButton = { TextButton(onClick = { showDeleteExplorationDialog = false }) { Text("Batal") } }
+        )
+    }
+}
+
+@Composable
+private fun MaintenanceEditDialog(
+    type: MaintenanceType,
+    current: MaintenanceSummary?,
+    currentOdometerKm: Double,
+    onDismiss: () -> Unit,
+    onSave: (MaintenanceThresholds, Double, Int?) -> Unit,
+    onReset: () -> Unit
+) {
+    var yellow by remember(current) { mutableStateOf((current?.thresholds?.yellowKm ?: 1_000.0).toInt().toString()) }
+    var orange by remember(current) { mutableStateOf((current?.thresholds?.orangeKm ?: 1_500.0).toInt().toString()) }
+    var red by remember(current) { mutableStateOf((current?.thresholds?.redKm ?: 2_000.0).toInt().toString()) }
+    var lastOdo by remember(current) { mutableStateOf((current?.lastServiceOdometerKm ?: currentOdometerKm).toString()) }
+    var days by remember(current) { mutableStateOf(current?.optionalIntervalDays?.toString().orEmpty()) }
+    val values = listOf(yellow, orange, red).map { it.toDoubleOrNull() }
+    val valid = values.all { it != null } && values[0]!! <= values[1]!! && values[1]!! <= values[2]!! && lastOdo.toDoubleOrNull() != null
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(type.label) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Threshold hijau → kuning → oranye → merah. Ini pengingat berbasis jarak/waktu, bukan sensor kondisi fisik.", style = MaterialTheme.typography.bodySmall)
+                OutlinedTextField(yellow, { yellow = it }, label = { Text("Threshold kuning (km)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
+                OutlinedTextField(orange, { orange = it }, label = { Text("Threshold oranye (km)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
+                OutlinedTextField(red, { red = it }, label = { Text("Threshold merah (km)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
+                OutlinedTextField(lastOdo, { lastOdo = it }, label = { Text("Odometer saat perawatan terakhir") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
+                OutlinedTextField(days, { days = it }, label = { Text("Interval waktu opsional (hari)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
+                TextButton(onClick = onReset) { Text("Tandai dirawat sekarang (odometer tidak di-reset)") }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onSave(MaintenanceThresholds(values[0]!!, values[1]!!, values[2]!!), lastOdo.toDouble(), days.toIntOrNull()) },
+                enabled = valid
+            ) { Text("Simpan") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Batal") } }
+    )
+}
+
+@Composable
+private fun FuelConfigDialog(
+    current: FuelConfigEntity?,
+    onDismiss: () -> Unit,
+    onSave: (Double, Double, String?) -> Unit
+) {
+    var consumption by remember(current) { mutableStateOf((current?.kmPerLiter ?: 40.0).toString()) }
+    var price by remember(current) { mutableStateOf((current?.pricePerLiter ?: 10_000.0).toInt().toString()) }
+    var type by remember(current) { mutableStateOf(current?.fuelType.orEmpty()) }
+    val valid = (consumption.toDoubleOrNull() ?: 0.0) > 0.0 && (price.toDoubleOrNull() ?: -1.0) >= 0.0
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Konfigurasi Bensin") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(consumption, { consumption = it }, label = { Text("Konsumsi kendaraan (km/L)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
+                OutlinedTextField(price, { price = it }, label = { Text("Harga per liter") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
+                OutlinedTextField(type, { type = it }, label = { Text("Jenis bensin (opsional)") }, singleLine = true)
+                Text("Nilai adalah estimasi bensin terpakai, bukan catatan jumlah bensin yang dibeli.", style = MaterialTheme.typography.bodySmall)
+            }
+        },
+        confirmButton = { Button(onClick = { onSave(consumption.toDouble(), price.toDouble(), type.ifBlank { null }) }, enabled = valid) { Text("Simpan") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Batal") } }
+    )
 }
 
 @Composable

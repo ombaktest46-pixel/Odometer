@@ -1,979 +1,348 @@
 package com.example.ui.screens
 
-import androidx.compose.foundation.BorderStroke
+import androidx.annotation.DrawableRes
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.AddToHomeScreen
-import androidx.compose.material.icons.outlined.DarkMode
-import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.GpsOff
-import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.LightMode
-import androidx.compose.material.icons.outlined.LocationOn
-import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.material.icons.outlined.Speed
-import androidx.compose.material.icons.outlined.Stop
-import androidx.compose.material.icons.outlined.Timer
-import androidx.compose.material.icons.outlined.TrendingUp
-import androidx.compose.material.icons.outlined.TwoWheeler
-import androidx.compose.material.icons.outlined.Widgets
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material.icons.outlined.GpsFixed
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.OpenInFull
+import androidx.compose.material.icons.outlined.PowerSettingsNew
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
+import com.example.R
+import com.example.data.ExplorationPointEntity
 import com.example.model.LiveTelemetryState
-import com.example.model.MotionStatus
+import com.example.model.MaintenanceStatus
+import com.example.model.MaintenanceSummary
+import com.example.model.MaintenanceType
+import com.example.model.RouteMilestone
+import com.example.model.RoutePoint
 import com.example.model.SettingsState
 import com.example.model.TelemetryFormatter
 import com.example.model.WidgetThemeStyle
-import androidx.compose.material.icons.outlined.GpsFixed
-import androidx.compose.ui.text.TextStyle
-import com.example.ui.components.DigitalSpeedometerGauge
-import com.example.ui.components.MotoCard
-import com.example.ui.components.PermanentOdometerDisplayCard
-import com.example.ui.components.SquareCircularOdometerWidgetPreview
-import com.example.ui.theme.InterFontFamily
+import com.example.ui.components.RouteGeometryOptimizer
+import com.example.ui.theme.MotoActiveRoute
+import com.example.ui.theme.MotoDanger
+import com.example.ui.theme.MotoHistoricalRoute
+import com.example.ui.theme.MotoInactiveRoad
+import com.example.ui.theme.MotoOrange
+import com.example.ui.theme.MotoPrimary
+import com.example.ui.theme.MotoSurface
+import com.example.ui.theme.MotoSurfaceSecondary
+import com.example.ui.theme.MotoWarning
+import com.example.viewmodel.ChartBarPoint
+import com.example.viewmodel.RideStatistics
+import java.text.NumberFormat
+import java.util.Locale
+import kotlin.math.max
 
 @Composable
 fun DashboardScreen(
     telemetryState: LiveTelemetryState,
     settingsState: SettingsState,
     hasLocationPermission: Boolean,
+    statistics: RideStatistics = RideStatistics(),
+    explorationPoints: List<ExplorationPointEntity> = emptyList(),
+    maintenance: List<MaintenanceSummary> = emptyList(),
     onRequestPermissionsAndStart: () -> Unit,
     onStopAutoTracking: () -> Unit,
-    onOpenLocationSettings: () -> Unit = {},
+    onOpenLocationSettings: () -> Unit,
     onResetTrip: () -> Unit,
     onOpenHistoryTab: () -> Unit,
-    onPinWidgetClick: () -> Unit = {},
-    onToggleThemeMode: () -> Unit = {},
-    onBikeNameChanged: (String) -> Unit = {},
-    onWidgetThemeSelected: (WidgetThemeStyle) -> Unit = {},
-    onQuickCalibrateOdometer: (Double) -> Unit = {},
+    onPinWidgetClick: () -> Unit,
+    onToggleThemeMode: () -> Unit,
+    onBikeNameChanged: (String) -> Unit,
+    onWidgetThemeSelected: (WidgetThemeStyle) -> Unit,
+    onQuickCalibrateOdometer: (Double) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val cs = MaterialTheme.colorScheme
-    val isLight = cs.background.luminance() > 0.5f
+    val historicalSegments = remember(explorationPoints) {
+        explorationPoints
+            .groupBy { it.sessionStartMillis }
+            .values
+            .map { segment ->
+                segment.sortedBy { it.sequence }.map {
+                    RoutePoint(it.latitude, it.longitude, it.speedKmh, it.timestampMillis)
+                }
+            }
+    }
+    val isTracking = telemetryState.isAutoTrackingEnabled || settingsState.isAutoTrackingEnabled
 
-    var showResetConfirmDialog by remember { mutableStateOf(false) }
-    var showEditBikeNameDialog by remember { mutableStateOf(false) }
-    var showQuickCalibrateDialog by remember { mutableStateOf(false) }
-    var showFullWidgetGallerySheet by remember { mutableStateOf(false) }
-
-    val isTrackingActive = telemetryState.isAutoTrackingEnabled || settingsState.isAutoTrackingEnabled
-    val speedUnit = settingsState.speedUnit
-
-    Box(
+    androidx.compose.foundation.lazy.LazyColumn(
         modifier = modifier
             .fillMaxSize()
-            .background(cs.background),
-        contentAlignment = Alignment.TopCenter
+            .background(MaterialTheme.colorScheme.background),
+        contentPadding = PaddingValues(bottom = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .widthIn(max = 600.dp),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            // 1. HEADER: MOTO ODO Branding, Clean GPS & Tracking Status Badge, Theme Toggle
-            item {
+        item {
+            Image(
+                painter = painterResource(R.drawable.dashboard_landscape),
+                contentDescription = "Motor di jalan pegunungan",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(1.95f)
+            )
+        }
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OdometerCard(
+                    telemetry = telemetryState,
+                    settings = settingsState,
+                    isTracking = isTracking,
+                    hasLocationPermission = hasLocationPermission,
+                    onToggleTracking = if (isTracking) onStopAutoTracking else onRequestPermissionsAndStart,
+                    onOpenGps = onOpenLocationSettings,
+                    modifier = Modifier.weight(0.95f)
+                )
+                ExplorationPreviewCard(
+                    historicalSegments = historicalSegments,
+                    activeRoute = telemetryState.currentRoutePoints,
+                    milestones = telemetryState.currentMilestones,
+                    activeDistanceKm = telemetryState.activeRideDistanceKm,
+                    onOpen = onOpenHistoryTab,
+                    modifier = Modifier.weight(1.05f)
+                )
+            }
+        }
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                MaintenanceType.entries.forEach { type ->
+                    MaintenanceCard(
+                        type = type,
+                        summary = maintenance.firstOrNull { it.type == type },
+                        modifier = Modifier.width(118.dp)
+                    )
+                }
+            }
+        }
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                DailyDistanceCard(
+                    statistics = statistics,
+                    modifier = Modifier.weight(1.25f)
+                )
+                FuelCard(
+                    statistics = statistics,
+                    modifier = Modifier.weight(0.75f)
+                )
+            }
+        }
+        item {
+            Text(
+                text = "Trip ${TelemetryFormatter.formatOdometer(telemetryState.tripOdometerKm)} ${settingsState.speedUnit.distanceSymbol} • Kecepatan ${TelemetryFormatter.formatSpeedOneDecimal(telemetryState.currentSpeedKmh)} ${settingsState.speedUnit.symbol}",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 18.dp, vertical = 2.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun V2Card(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(22.dp),
+        color = MotoSurface,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.72f)),
+        content = content
+    )
+}
+
+@Composable
+private fun OdometerCard(
+    telemetry: LiveTelemetryState,
+    settings: SettingsState,
+    isTracking: Boolean,
+    hasLocationPermission: Boolean,
+    onToggleTracking: () -> Unit,
+    onOpenGps: () -> Unit,
+    modifier: Modifier
+) {
+    V2Card(modifier.heightIn(min = 252.dp)) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.Lock, null, tint = MotoPrimary, modifier = Modifier.size(15.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Odometer", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
+            }
+            Spacer(Modifier.height(7.dp))
+            AnimatedContent(targetState = telemetry.totalOdometerKm, label = "odometer") { value ->
+                Text(
+                    text = "${TelemetryFormatter.formatOdometer(value)} km",
+                    style = MaterialTheme.typography.displayMedium.copy(fontSize = 31.sp),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+            StatLine("Rata-rata", telemetry.avgSpeedKmh, settings.speedUnit.symbol)
+            StatLine("Terendah", telemetry.minMovingSpeedKmh, settings.speedUnit.symbol)
+            StatLine("Tertinggi", telemetry.maxSpeedKmh, settings.speedUnit.symbol)
+            Spacer(Modifier.weight(1f))
+            Surface(
+                color = if (isTracking) MotoActiveRoute.copy(alpha = 0.18f) else MotoSurfaceSecondary,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onToggleTracking)
+            ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = "MOTO ODO",
-                                style = MaterialTheme.typography.headlineMedium,
-                                color = cs.onBackground
-                            )
-                            Spacer(modifier = Modifier.width(10.dp))
-                            // Tracking Status Badge (GREEN when active, Neutral when off)
-                            val badgeColor = if (isTrackingActive) cs.primary else cs.onSurfaceVariant
-                            val badgeBg = if (isTrackingActive) {
-                                cs.primary.copy(alpha = 0.12f)
-                            } else {
-                                cs.surfaceVariant
-                            }
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(badgeBg)
-                                    .padding(horizontal = 8.dp, vertical = 3.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(6.dp)
-                                        .clip(CircleShape)
-                                        .background(badgeColor)
-                                )
-                                Spacer(modifier = Modifier.width(5.dp))
-                                Text(
-                                    text = if (isTrackingActive) "Auto Aktif" else "Siaga",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = badgeColor
-                                )
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(2.dp))
-
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .clickable { showEditBikeNameDialog = true }
-                                .padding(vertical = 2.dp)
-                        ) {
-                            Text(
-                                text = "${settingsState.bikeName} • ${telemetryState.statusDetailMessage}",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = cs.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Icon(
-                                imageVector = Icons.Outlined.Edit,
-                                contentDescription = "Ubah Nama Motor",
-                                tint = cs.onSurfaceVariant,
-                                modifier = Modifier.size(13.dp)
-                            )
-                        }
-                    }
-
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Surface(
-                            onClick = { showFullWidgetGallerySheet = true },
-                            shape = RoundedCornerShape(10.dp),
-                            color = cs.surface,
-                            border = BorderStroke(1.dp, cs.outline),
-                            modifier = Modifier.height(38.dp)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(horizontal = 10.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Widgets,
-                                    contentDescription = "Widget Odometer",
-                                    tint = cs.secondary,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(5.dp))
-                                Text(
-                                    text = "Widget",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = cs.onSurface
-                                )
-                            }
-                        }
-
-                        Surface(
-                            onClick = onToggleThemeMode,
-                            shape = RoundedCornerShape(10.dp),
-                            color = cs.surface,
-                            border = BorderStroke(1.dp, cs.outline),
-                            modifier = Modifier
-                                .size(38.dp)
-                                .testTag("btn_toggle_theme_mode")
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = if (isLight) Icons.Outlined.DarkMode else Icons.Outlined.LightMode,
-                                    contentDescription = "Ganti Tema Terang / Gelap",
-                                    tint = cs.onSurface,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
-                    }
+                    Icon(Icons.Outlined.PowerSettingsNew, null, tint = if (isTracking) MotoActiveRoute else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(19.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (isTracking) "Auto Tracking ON" else "Auto Tracking OFF", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
                 }
             }
-
-            // 2. RED WARNING ALERT (Only when GPS is off or Location permission missing)
-            if (!hasLocationPermission) {
-                item {
-                    WarningStatusCard(
-                        icon = Icons.Outlined.LocationOn,
-                        title = "Izin Lokasi GPS Diperlukan",
-                        description = "Berikan izin lokasi agar odometer otomatis mendeteksi saat motor berjalan.",
-                        actionLabel = "Izinkan",
-                        onActionClick = onRequestPermissionsAndStart,
-                        testTag = "btn_grant_location"
-                    )
-                }
-            } else if (!telemetryState.isGpsHardwareEnabled) {
-                item {
-                    WarningStatusCard(
-                        icon = Icons.Outlined.GpsOff,
-                        title = "GPS Perangkat Nonaktif",
-                        description = "Aktifkan layanan lokasi HP untuk menghitung kecepatan dan jarak.",
-                        actionLabel = "Aktifkan GPS",
-                        onActionClick = onOpenLocationSettings,
-                        testTag = "btn_enable_gps_hardware"
-                    )
-                }
-            }
-
-            // 3. SPEED CARD
-            item {
-                DigitalSpeedometerGauge(
-                    speedKmh = telemetryState.currentSpeedKmh,
-                    speedUnit = speedUnit,
-                    motionStatus = telemetryState.motionStatus,
-                    gpsSignalQuality = telemetryState.gpsSignalQuality,
-                    gpsAccuracyMeters = telemetryState.gpsAccuracyMeters
-                )
-            }
-
-            // 4. PERMANENT ODOMETER CARD & TRIP ODOMETER CARD
-            item {
-                PermanentOdometerDisplayCard(
-                    totalOdometerKm = telemetryState.totalOdometerKm,
-                    tripOdometerKm = telemetryState.tripOdometerKm,
-                    speedUnit = speedUnit,
-                    onResetTripClick = { showResetConfirmDialog = true },
-                    onCalibrateTotalClick = { showQuickCalibrateDialog = true }
-                )
-            }
-
-            // 5. TRIP STATISTICS (Three Compact Cards: Duration, Average Speed, Maximum Speed)
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    CompactStatisticCard(
-                        icon = Icons.Outlined.Timer,
-                        label = "Durasi Trip",
-                        value = TelemetryFormatter.formatDurationHms(telemetryState.tripDurationSeconds),
-                        unit = "jam:mnt:dtk",
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("metric_trip_duration")
-                    )
-                    CompactStatisticCard(
-                        icon = Icons.Outlined.Speed,
-                        label = "Rata-rata",
-                        value = TelemetryFormatter.formatSpeedOneDecimal(
-                            telemetryState.avgSpeedKmh,
-                            speedUnit.multiplier
-                        ),
-                        unit = speedUnit.symbol.uppercase(),
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("metric_avg_speed")
-                    )
-                    CompactStatisticCard(
-                        icon = Icons.Outlined.TrendingUp,
-                        label = "Maksimal",
-                        value = TelemetryFormatter.formatSpeedOneDecimal(
-                            telemetryState.maxSpeedKmh,
-                            speedUnit.multiplier
-                        ),
-                        unit = speedUnit.symbol.uppercase(),
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("metric_max_speed")
-                    )
-                }
-            }
-
-            // 6. TRACKING CONTROL CARD
-            item {
-                MotoCard(contentPadding = PaddingValues(18.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Kontrol Auto Tracking",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = cs.onSurface
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = if (isTrackingActive) {
-                                    "Layanan latar belakang aktif • Notifikasi live berjalan"
-                                } else {
-                                    "Otomatis mencatat saat motor bergerak tanpa tombol manual"
-                                },
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontSize = 12.sp,
-                                color = cs.onSurfaceVariant
-                            )
-                        }
-
-                        // Status indicator dot + label
-                        val ctrlColor = if (isTrackingActive) cs.primary else cs.onSurfaceVariant
-                        Text(
-                            text = if (isTrackingActive) "AKTIF" else "NONAKTIF",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = ctrlColor
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    if (!isTrackingActive) {
-                        // GREEN primary action button for starting Auto Tracking
-                        Button(
-                            onClick = onRequestPermissionsAndStart,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = cs.primary,
-                                contentColor = Color.White
-                            ),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                                .testTag("btn_activate_auto_tracking")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.PlayArrow,
-                                contentDescription = "Aktifkan Auto Tracking",
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "Aktifkan Auto Tracking",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = Color.White
-                            )
-                        }
-                    } else {
-                        // RED destructive/stop action button for stopping Auto Tracking
-                        OutlinedButton(
-                            onClick = onStopAutoTracking,
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, cs.error),
-                            colors = ButtonDefaults.outlinedButtonColors(
-                                contentColor = cs.error
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                                .testTag("btn_deactivate_auto_tracking")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Stop,
-                                contentDescription = "Matikan Auto Tracking",
-                                tint = cs.error,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "Matikan Auto Tracking",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = cs.error
-                            )
-                        }
-                    }
-
-                    HorizontalDivider(
-                        modifier = Modifier.padding(vertical = 14.dp),
-                        color = cs.outline
-                    )
-
-                    // Quick link to Trip History inside the grouped card
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable { onOpenHistoryTab() }
-                            .padding(vertical = 4.dp)
-                            .testTag("btn_open_history"),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Outlined.History,
-                                contentDescription = "Riwayat Perjalanan",
-                                tint = cs.secondary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Text(
-                                text = "Lihat Riwayat & Peta Rute Perjalanan",
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium,
-                                color = cs.onSurface
-                            )
-                        }
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-                            contentDescription = "Buka Riwayat",
-                            tint = cs.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
-            }
-
-            // 7. COMPACT WIDGET CARD (Interactive 2x2 Widget with Top-Left O/I Power Switch)
-            item {
-                val toggleWidgetTracking: () -> Unit = {
-                    if (isTrackingActive) {
-                        onStopAutoTracking()
-                    } else {
-                        onRequestPermissionsAndStart()
-                        if (!telemetryState.isGpsHardwareEnabled) {
-                            onOpenLocationSettings()
-                        }
-                    }
-                }
-
-                MotoCard(contentPadding = PaddingValues(18.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Widget Layar Utama 2×2",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = cs.onSurface
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = if (isTrackingActive && !telemetryState.isGpsHardwareEnabled) {
-                                    "Lokasi/GPS sedang mati • Ketuk widget untuk menghidupkan GPS otomatis"
-                                } else {
-                                    "Tekan saklar O/I di pojok kiri atas widget untuk menghidupkan/mematikan Auto Track"
-                                },
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontSize = 12.sp,
-                                color = if (isTrackingActive && !telemetryState.isGpsHardwareEnabled) cs.error else cs.onSurfaceVariant
-                            )
-                        }
-                        TextButton(onClick = { showFullWidgetGallerySheet = true }) {
-                            Text(
-                                text = "Kustomisasi",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = cs.secondary
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    Box(
-                        modifier = Modifier.fillMaxWidth(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        SquareCircularOdometerWidgetPreview(
-                            bikeName = settingsState.bikeName,
-                            totalOdometerKm = telemetryState.totalOdometerKm,
-                            tripOdometerKm = telemetryState.tripOdometerKm,
-                            speedUnit = speedUnit,
-                            widgetTheme = settingsState.widgetTheme,
-                            isMoving = telemetryState.motionStatus == MotionStatus.MOVING && isTrackingActive,
-                            isTrackingActive = isTrackingActive,
-                            isGpsEnabled = telemetryState.isGpsHardwareEnabled,
-                            onTogglePowerClick = toggleWidgetTracking,
-                            onEnableGpsClick = onOpenLocationSettings,
-                            sizeDp = 196.dp
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        OutlinedButton(
-                            onClick = { showEditBikeNameDialog = true },
-                            shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.dp, cs.outline),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(42.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Edit,
-                                contentDescription = "Nama Motor",
-                                tint = cs.onSurface,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "Nama Motor",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = cs.onSurface
-                            )
-                        }
-
-                        Button(
-                            onClick = onPinWidgetClick,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = cs.secondary,
-                                contentColor = Color.White
-                            ),
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(42.dp)
-                                .testTag("btn_pin_home_widget")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.AddToHomeScreen,
-                                contentDescription = "Pasang Widget",
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "Pasang Widget",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = Color.White
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    // Full-Screen Widget Preview & Customizer Modal
-    if (showFullWidgetGallerySheet) {
-        Dialog(
-            onDismissRequest = { showFullWidgetGallerySheet = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false)
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(cs.background)
-                    .padding(horizontal = 24.dp, vertical = 20.dp)
-            ) {
-                Column(
-                    modifier = Modifier.fillMaxSize(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            IconButton(onClick = { showFullWidgetGallerySheet = false }) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                                    contentDescription = "Tutup",
-                                    tint = cs.onBackground
-                                )
-                            }
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center,
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.TwoWheeler,
-                                    contentDescription = null,
-                                    tint = cs.secondary,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = "Pratinjau Widget 2×2",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = cs.onBackground
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(48.dp))
-                        }
-
-                        Spacer(modifier = Modifier.height(24.dp))
-
-                        Text(
-                            text = "Odo · ${settingsState.bikeName}",
-                            style = MaterialTheme.typography.headlineLarge,
-                            color = cs.onBackground
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = if (isTrackingActive && !telemetryState.isGpsHardwareEnabled) {
-                                "GPS sedang mati • Ketuk widget untuk menghidupkan lokasi GPS"
-                            } else {
-                                "Tekan saklar O/I di pojok kiri atas untuk menyalakan/mematikan Auto Track"
-                            },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = if (isTrackingActive && !telemetryState.isGpsHardwareEnabled) cs.error else cs.onSurfaceVariant
-                        )
-                    }
-
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        SquareCircularOdometerWidgetPreview(
-                            bikeName = settingsState.bikeName,
-                            totalOdometerKm = telemetryState.totalOdometerKm,
-                            tripOdometerKm = telemetryState.tripOdometerKm,
-                            speedUnit = speedUnit,
-                            widgetTheme = settingsState.widgetTheme,
-                            isMoving = telemetryState.motionStatus == MotionStatus.MOVING && isTrackingActive,
-                            isTrackingActive = isTrackingActive,
-                            isGpsEnabled = telemetryState.isGpsHardwareEnabled,
-                            onTogglePowerClick = {
-                                if (isTrackingActive) {
-                                    onStopAutoTracking()
-                                } else {
-                                    onRequestPermissionsAndStart()
-                                    if (!telemetryState.isGpsHardwareEnabled) {
-                                        onOpenLocationSettings()
-                                    }
-                                }
-                            },
-                            onEnableGpsClick = onOpenLocationSettings,
-                            sizeDp = 216.dp
-                        )
-
-                        Spacer(modifier = Modifier.height(28.dp))
-
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            WidgetThemeStyle.entries.forEach { theme ->
-                                val selected = settingsState.widgetTheme == theme
-                                Box(
-                                    modifier = Modifier
-                                        .size(if (selected) 28.dp else 22.dp)
-                                        .clip(CircleShape)
-                                        .background(
-                                            Brush.linearGradient(
-                                                colors = listOf(
-                                                    Color(theme.startColorHex),
-                                                    Color(theme.endColorHex)
-                                                )
-                                            )
-                                        )
-                                        .border(
-                                            width = if (selected) 2.dp else 0.dp,
-                                            color = if (selected) cs.onBackground else Color.Transparent,
-                                            shape = CircleShape
-                                        )
-                                        .clickable { onWidgetThemeSelected(theme) }
-                                )
-                            }
-                        }
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = "Tema: ${settingsState.widgetTheme.label}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant
-                        )
-                    }
-
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Button(
-                            onClick = {
-                                showFullWidgetGallerySheet = false
-                                onPinWidgetClick()
-                            },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = cs.secondary,
-                                contentColor = Color.White
-                            ),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(50.dp)
-                        ) {
-                            Text(
-                                text = "Pasang Widget ke Layar Utama",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = Color.White
-                            )
-                        }
-
-                        OutlinedButton(
-                            onClick = { showEditBikeNameDialog = true },
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, cs.outline),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(50.dp)
-                        ) {
-                            Text(
-                                text = "Ubah Nama Motor (${settingsState.bikeName})",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = cs.onSurface
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    if (showEditBikeNameDialog) {
-        var nameInput by remember(settingsState.bikeName) { mutableStateOf(settingsState.bikeName) }
-        AlertDialog(
-            onDismissRequest = { showEditBikeNameDialog = false },
-            containerColor = cs.surface,
-            titleContentColor = cs.onSurface,
-            textContentColor = cs.onSurfaceVariant,
-            title = { Text("Ubah Nama Motor") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "Nama motor ini ditampilkan pada header Dashboard dan Widget 2×2 Layar Utama.",
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                    OutlinedTextField(
-                        value = nameInput,
-                        onValueChange = { nameInput = it },
-                        label = { Text("Nama Motor") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        onBikeNameChanged(nameInput)
-                        showEditBikeNameDialog = false
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = cs.primary,
-                        contentColor = Color.White
-                    )
-                ) {
-                    Text("Simpan")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showEditBikeNameDialog = false }) {
-                    Text("Batal", color = cs.onSurfaceVariant)
-                }
-            }
-        )
-    }
-
-    if (showQuickCalibrateDialog) {
-        var odoInput by remember(telemetryState.totalOdometerKm) {
-            mutableStateOf(String.format("%.1f", telemetryState.totalOdometerKm).replace(',', '.'))
-        }
-        AlertDialog(
-            onDismissRequest = { showQuickCalibrateDialog = false },
-            containerColor = cs.surface,
-            titleContentColor = cs.onSurface,
-            textContentColor = cs.onSurfaceVariant,
-            title = { Text("Sesuaikan Angka Odometer Motor") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "Masukkan angka kilometer dari odometer fisik motor Anda (1 – 999.999).",
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                    OutlinedTextField(
-                        value = odoInput,
-                        onValueChange = { odoInput = it },
-                        label = { Text("Total Odometer (${speedUnit.distanceSymbol.uppercase()})") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        val parsed = odoInput.replace(',', '.').toDoubleOrNull()
-                        if (parsed != null && parsed >= 0.0) {
-                            onQuickCalibrateOdometer(parsed)
-                            showQuickCalibrateDialog = false
-                        }
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = cs.primary,
-                        contentColor = Color.White
-                    )
-                ) {
-                    Text("Simpan")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showQuickCalibrateDialog = false }) {
-                    Text("Batal", color = cs.onSurfaceVariant)
-                }
-            }
-        )
-    }
-
-    if (showResetConfirmDialog) {
-        AlertDialog(
-            onDismissRequest = { showResetConfirmDialog = false },
-            containerColor = cs.surface,
-            titleContentColor = cs.onSurface,
-            textContentColor = cs.onSurfaceVariant,
-            title = {
-                Text(
-                    text = "Reset Trip Odometer?",
-                    style = MaterialTheme.typography.titleLarge
-                )
-            },
-            text = {
-                Text(
-                    text = "Trip Odometer akan dikembalikan ke 0,00 ${speedUnit.distanceSymbol.uppercase()}. " +
-                        "Total Odometer Permanen (${TelemetryFormatter.formatOdometer(telemetryState.totalOdometerKm, speedUnit.multiplier)} ${speedUnit.distanceSymbol.uppercase()}) tetap tersimpan.",
-                    style = MaterialTheme.typography.bodyMedium
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showResetConfirmDialog = false
-                        onResetTrip()
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = cs.error,
-                        contentColor = Color.White
-                    ),
-                    modifier = Modifier.testTag("btn_confirm_reset_trip")
-                ) {
-                    Text("Reset Trip")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showResetConfirmDialog = false }) {
-                    Text("Batal", color = cs.onSurfaceVariant)
-                }
-            }
-        )
-    }
-}
-
-@Composable
-private fun WarningStatusCard(
-    icon: ImageVector,
-    title: String,
-    description: String,
-    actionLabel: String,
-    onActionClick: () -> Unit,
-    testTag: String
-) {
-    val cs = MaterialTheme.colorScheme
-    MotoCard(contentPadding = PaddingValues(14.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
+            Spacer(Modifier.height(7.dp))
             Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.clickable(enabled = !telemetry.isGpsHardwareEnabled || !hasLocationPermission, onClick = onOpenGps),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(cs.error.copy(alpha = 0.12f))
-                ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = title,
-                        tint = cs.error,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-                Spacer(modifier = Modifier.width(12.dp))
-                Column {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = cs.error
-                    )
-                    Text(
-                        text = description,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontSize = 12.sp,
-                        color = cs.onSurfaceVariant
-                    )
-                }
+                Icon(Icons.Outlined.GpsFixed, null, tint = gpsColor(telemetry, isTracking), modifier = Modifier.size(14.dp))
+                Spacer(Modifier.width(5.dp))
+                Text(gpsLabel(telemetry, isTracking, hasLocationPermission), style = MaterialTheme.typography.labelSmall, color = gpsColor(telemetry, isTracking), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Spacer(modifier = Modifier.width(10.dp))
-            Button(
-                onClick = onActionClick,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = cs.error,
-                    contentColor = Color.White
-                ),
-                shape = RoundedCornerShape(8.dp),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                modifier = Modifier
-                    .height(34.dp)
-                    .testTag(testTag)
+        }
+    }
+}
+
+@Composable
+private fun StatLine(label: String, value: Float, unit: String) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("${TelemetryFormatter.formatSpeedOneDecimal(value)} $unit", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface)
+    }
+    Spacer(Modifier.height(4.dp))
+}
+
+private fun gpsColor(telemetry: LiveTelemetryState, tracking: Boolean): Color = when {
+    !tracking -> Color(0xFF829097)
+    !telemetry.isGpsHardwareEnabled -> MotoWarning
+    telemetry.gpsSignalQuality.bars >= 2 -> MotoActiveRoute
+    else -> MotoWarning
+}
+
+private fun gpsLabel(telemetry: LiveTelemetryState, tracking: Boolean, permission: Boolean): String = when {
+    !permission -> "Izin GPS diperlukan"
+    !tracking -> "GPS standby"
+    !telemetry.isGpsHardwareEnabled -> "GPS nonaktif"
+    telemetry.gpsSignalQuality.bars == 0 -> "Menunggu GPS"
+    else -> telemetry.gpsSignalQuality.label
+}
+
+@Composable
+private fun ExplorationPreviewCard(
+    historicalSegments: List<List<RoutePoint>>,
+    activeRoute: List<RoutePoint>,
+    milestones: List<RouteMilestone>,
+    activeDistanceKm: Double,
+    onOpen: () -> Unit,
+    modifier: Modifier
+) {
+    val protectedTimes = remember(milestones) { milestones.mapTo(mutableSetOf()) { it.timestamp } }
+    val simplifiedHistory = remember(historicalSegments, protectedTimes) {
+        historicalSegments.map { RouteGeometryOptimizer.simplify(it, 0.000035, protectedTimes) }
+    }
+    val simplifiedActive = remember(activeRoute, protectedTimes) {
+        RouteGeometryOptimizer.simplify(activeRoute, 0.000015, protectedTimes)
+    }
+    V2Card(modifier.heightIn(min = 252.dp)) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(RoundedCornerShape(22.dp))
+                .background(Color(0xFF10212A))
+                .clickable(onClick = onOpen)
+        ) {
+            ExplorationCanvas(simplifiedHistory, simplifiedActive, milestones, Modifier.fillMaxSize())
+            Surface(
+                shape = CircleShape,
+                color = MotoSurface.copy(alpha = 0.9f),
+                modifier = Modifier.align(Alignment.TopEnd).padding(10.dp)
+            ) {
+                Icon(Icons.Outlined.OpenInFull, "Buka peta", tint = MotoPrimary, modifier = Modifier.padding(7.dp).size(16.dp))
+            }
+            Surface(
+                color = MotoSurface.copy(alpha = 0.92f),
+                shape = RoundedCornerShape(13.dp),
+                modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp)
             ) {
                 Text(
-                    text = actionLabel,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = Color.White
+                    "Trip ${TelemetryFormatter.formatOdometer(activeDistanceKm)} km",
+                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 7.dp),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurface
                 )
             }
         }
@@ -981,48 +350,152 @@ private fun WarningStatusCard(
 }
 
 @Composable
-private fun CompactStatisticCard(
-    icon: ImageVector,
-    label: String,
-    value: String,
-    unit: String,
-    modifier: Modifier = Modifier
+private fun ExplorationCanvas(
+    historical: List<List<RoutePoint>>,
+    active: List<RoutePoint>,
+    milestones: List<RouteMilestone>,
+    modifier: Modifier
 ) {
-    val cs = MaterialTheme.colorScheme
-    MotoCard(
-        modifier = modifier,
-        contentPadding = PaddingValues(14.dp)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                tint = cs.secondary,
-                modifier = Modifier.size(15.dp)
-            )
-            Spacer(modifier = Modifier.width(6.dp))
+    val all = remember(historical, active) { historical.flatten() + active }
+    Canvas(modifier) {
+        drawLine(MotoInactiveRoad.copy(alpha = 0.38f), Offset(0f, size.height * .28f), Offset(size.width, size.height * .42f), 2f)
+        drawLine(MotoInactiveRoad.copy(alpha = 0.34f), Offset(size.width * .18f, 0f), Offset(size.width * .68f, size.height), 2f)
+        if (all.isEmpty()) return@Canvas
+        val minLat = all.minOf { it.lat }
+        val maxLat = all.maxOf { it.lat }
+        val minLng = all.minOf { it.lng }
+        val maxLng = all.maxOf { it.lng }
+        val latSpan = max(maxLat - minLat, 0.0005)
+        val lngSpan = max(maxLng - minLng, 0.0005)
+        fun project(lat: Double, lng: Double) = Offset(
+            x = (((lng - minLng) / lngSpan) * size.width * .82 + size.width * .09).toFloat(),
+            y = (((maxLat - lat) / latSpan) * size.height * .76 + size.height * .12).toFloat()
+        )
+        fun drawRoute(points: List<RoutePoint>, color: Color, width: Float) {
+            if (points.size < 2) return
+            val path = Path().apply {
+                val first = project(points.first().lat, points.first().lng)
+                moveTo(first.x, first.y)
+                points.drop(1).forEach { point ->
+                    val offset = project(point.lat, point.lng)
+                    lineTo(offset.x, offset.y)
+                }
+            }
+            drawPath(path, color, style = Stroke(width = width, cap = StrokeCap.Round))
+        }
+        historical.forEach { drawRoute(it, MotoHistoricalRoute.copy(alpha = 0.88f), 4f) }
+        drawRoute(active, MotoActiveRoute, 7f)
+        milestones.takeLast(8).forEach { milestone ->
+            val point = project(milestone.lat, milestone.lng)
+            drawCircle(MotoSurface, 7f, point)
+            drawCircle(MotoActiveRoute, 4f, point)
+        }
+        active.lastOrNull()?.let { last ->
+            val point = project(last.lat, last.lng)
+            drawCircle(MotoActiveRoute.copy(alpha = .22f), 17f, point)
+            drawCircle(Color.White, 7f, point)
+            drawCircle(MotoActiveRoute, 4f, point)
+        }
+    }
+}
+
+@Composable
+private fun MaintenanceCard(type: MaintenanceType, summary: MaintenanceSummary?, modifier: Modifier) {
+    val color = when (summary?.status ?: MaintenanceStatus.GREEN) {
+        MaintenanceStatus.GREEN -> MotoActiveRoute
+        MaintenanceStatus.YELLOW -> MotoWarning
+        MaintenanceStatus.ORANGE -> MotoOrange
+        MaintenanceStatus.RED -> MotoDanger
+    }
+    val animatedProgress by animateFloatAsState(summary?.progressRemaining ?: 1f, label = "maintenance")
+    V2Card(modifier.height(142.dp)) {
+        Column(Modifier.padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(painterResource(iconFor(type)), null, tint = color, modifier = Modifier.size(31.dp))
+            Spacer(Modifier.height(7.dp))
+            Text(type.label.removeSuffix(" Check"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
             Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                if (summary == null) "Siap" else "${summary.remainingKm.toInt()} km",
+                style = MaterialTheme.typography.labelMedium,
+                color = color
+            )
+            Spacer(Modifier.height(8.dp))
+            LinearProgressIndicator(
+                progress = { animatedProgress },
+                color = color,
+                trackColor = Color(0xFF41515A),
+                modifier = Modifier.fillMaxWidth().height(7.dp).clip(CircleShape)
             )
         }
-        Spacer(modifier = Modifier.height(10.dp))
-        Text(
-            text = value,
-            style = MaterialTheme.typography.titleLarge,
-            fontSize = 17.sp,
-            color = cs.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        Spacer(modifier = Modifier.height(2.dp))
-        Text(
-            text = unit,
-            style = MaterialTheme.typography.labelSmall,
-            color = cs.onSurfaceVariant
-        )
+    }
+}
+
+@DrawableRes
+private fun iconFor(type: MaintenanceType): Int = when (type) {
+    MaintenanceType.OIL -> R.drawable.ic_oil
+    MaintenanceType.BRAKE -> R.drawable.ic_brake
+    MaintenanceType.TIRE -> R.drawable.ic_tire
+    MaintenanceType.SERVICE -> R.drawable.ic_service
+}
+
+@Composable
+private fun DailyDistanceCard(statistics: RideStatistics, modifier: Modifier) {
+    var selectedIndex by remember { mutableIntStateOf(6) }
+    V2Card(modifier.height(205.dp)) {
+        Column(Modifier.padding(14.dp)) {
+            Text("Jarak Berkendara (7 Hari)", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("${TelemetryFormatter.formatOdometer(statistics.dailyChartPoints.sumOf { it.distanceKm })} km", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onSurface)
+            DailyLineChart(statistics.dailyChartPoints, selectedIndex, { selectedIndex = it }, Modifier.fillMaxWidth().weight(1f))
+            val selected = statistics.dailyChartPoints.getOrNull(selectedIndex)
+            Text(
+                selected?.let { "${it.fullLabel}: ${TelemetryFormatter.formatOdometer(it.distanceKm)} km" } ?: "Belum ada perjalanan",
+                style = MaterialTheme.typography.labelSmall,
+                color = MotoPrimary
+            )
+        }
+    }
+}
+
+@Composable
+private fun DailyLineChart(points: List<ChartBarPoint>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier) {
+    val maxValue = max(points.maxOfOrNull { it.distanceKm } ?: 0.0, 1.0)
+    Canvas(
+        modifier.pointerInput(points) {
+            detectTapGestures { offset ->
+                if (points.isNotEmpty()) onSelect(((offset.x / size.width) * points.size).toInt().coerceIn(0, points.lastIndex))
+            }
+        }
+    ) {
+        if (points.isEmpty()) return@Canvas
+        val step = size.width / max(points.lastIndex, 1)
+        val path = Path()
+        points.forEachIndexed { index, point ->
+            val x = index * step
+            val y = size.height - (point.distanceKm / maxValue * size.height * .78).toFloat() - 6f
+            if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            drawCircle(if (index == selected) Color.White else MotoPrimary, if (index == selected) 5f else 3f, Offset(x, y))
+        }
+        drawPath(path, MotoPrimary, style = Stroke(4f, cap = StrokeCap.Round))
+    }
+}
+
+@Composable
+private fun FuelCard(statistics: RideStatistics, modifier: Modifier) {
+    val currency = remember { NumberFormat.getCurrencyInstance(Locale("id", "ID")).apply { maximumFractionDigits = 0 } }
+    V2Card(modifier.height(205.dp)) {
+        Column(Modifier.padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(painterResource(R.drawable.ic_fuel), null, tint = MotoPrimary, modifier = Modifier.size(21.dp))
+                Spacer(Modifier.width(7.dp))
+                Text("Bensin", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+            }
+            Spacer(Modifier.height(9.dp))
+            Text("${String.format(Locale("id", "ID"), "%.2f", statistics.estimatedFuelLitersThisMonth)} L", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onSurface)
+            Text(currency.format(statistics.estimatedFuelCostThisMonth), style = MaterialTheme.typography.titleMedium, color = MotoPrimary)
+            Spacer(Modifier.weight(1f))
+            Text("${statistics.fuelKmPerLiter.toInt()} km/L", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface)
+            Text("${currency.format(statistics.fuelPricePerLiter)}/L", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(4.dp))
+            Text("Estimasi bulan ini", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }

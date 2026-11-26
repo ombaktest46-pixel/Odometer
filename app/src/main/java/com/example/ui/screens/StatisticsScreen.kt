@@ -56,6 +56,8 @@ import com.example.ui.components.MotoCard
 import com.example.ui.theme.InterFontFamily
 import com.example.viewmodel.ChartBarPoint
 import com.example.viewmodel.RideStatistics
+import java.text.NumberFormat
+import java.util.Locale
 
 @Composable
 fun StatisticsScreen(
@@ -251,6 +253,27 @@ fun StatisticsScreen(
                             .weight(1f)
                             .testTag("stats_month_card")
                     )
+                }
+            }
+
+            item {
+                val currency = remember { NumberFormat.getCurrencyInstance(Locale("id", "ID")).apply { maximumFractionDigits = 0 } }
+                MotoCard(contentPadding = PaddingValues(18.dp), modifier = Modifier.fillMaxWidth()) {
+                    Text("Estimasi Bensin Bulan Ini", style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
+                    Spacer(Modifier.height(10.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Column {
+                            Text("${String.format(Locale("id", "ID"), "%.2f", statistics.estimatedFuelLitersThisMonth)} L", style = MaterialTheme.typography.headlineMedium, color = cs.primary)
+                            Text(currency.format(statistics.estimatedFuelCostThisMonth), style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text("Min bergerak", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+                            Text("${TelemetryFormatter.formatSpeedOneDecimal(statistics.allTimeMinMovingSpeedKmh, speedUnit.multiplier)} ${speedUnit.symbol}", style = MaterialTheme.typography.labelLarge, color = cs.secondary)
+                            Text("${statistics.fuelKmPerLiter.toInt()} km/L", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text("Estimasi berbasis jarak valid dan konfigurasi bertanggal efektif; bukan catatan pembelian bensin.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                 }
             }
 

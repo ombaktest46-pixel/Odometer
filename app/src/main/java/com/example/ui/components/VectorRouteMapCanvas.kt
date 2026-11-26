@@ -70,6 +70,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.model.RouteMilestone
 import com.example.model.RoutePoint
 import com.example.ui.theme.InterFontFamily
 import kotlinx.coroutines.Dispatchers
@@ -206,6 +207,7 @@ fun VectorRouteMapCanvas(
     endLabel: String,
     modifier: Modifier = Modifier,
     mapHeight: Dp = 260.dp,
+    milestones: List<RouteMilestone> = emptyList(),
     routeSegments: List<List<RoutePoint>> = remember(routePoints) {
         if (routePoints.isEmpty()) emptyList() else listOf(routePoints)
     }
@@ -384,7 +386,8 @@ fun VectorRouteMapCanvas(
                     tileStyle = tileStyle,
                     zoom = zoom,
                     panOffset = panOffset,
-                    selectedPointIndex = selectedPointIndex
+                    selectedPointIndex = selectedPointIndex,
+                    milestones = milestones
                 )
 
                 // Top-Left Status & Zoom Badge
@@ -575,6 +578,7 @@ fun MiniRoutePreviewCanvas(
             zoom = 1f,
             panOffset = Offset.Zero,
             selectedPointIndex = -1,
+            milestones = emptyList(),
             isCompactPreview = true
         )
     }
@@ -589,6 +593,7 @@ private fun NativeInteractiveRouteMapCanvas(
     zoom: Float,
     panOffset: Offset,
     selectedPointIndex: Int,
+    milestones: List<RouteMilestone>,
     isCompactPreview: Boolean = false
 ) {
     val cs = MaterialTheme.colorScheme
@@ -596,10 +601,26 @@ private fun NativeInteractiveRouteMapCanvas(
     val secondaryColor = cs.secondary
     val errorColor = cs.error
 
-    val minLat = remember(routePoints) { routePoints.minOfOrNull { it.lat } ?: -6.2000 }
-    val maxLat = remember(routePoints) { routePoints.maxOfOrNull { it.lat } ?: -6.1950 }
-    val minLng = remember(routePoints) { routePoints.minOfOrNull { it.lng } ?: 106.8160 }
-    val maxLng = remember(routePoints) { routePoints.maxOfOrNull { it.lng } ?: 106.8220 }
+    val simplifyTolerance = remember(zoom, isCompactPreview) {
+        when {
+            isCompactPreview -> 0.000055
+            zoom < 0.8f -> 0.00008
+            zoom < 1.35f -> 0.000035
+            zoom < 2.2f -> 0.000012
+            else -> 0.0
+        }
+    }
+    val renderSegments = remember(routeSegments, simplifyTolerance) {
+        routeSegments.map { segment -> RouteGeometryOptimizer.simplify(segment, simplifyTolerance) }
+    }
+    val renderPoints = remember(renderSegments, routePoints) {
+        renderSegments.flatten().ifEmpty { routePoints }
+    }
+
+    val minLat = remember(renderPoints) { renderPoints.minOfOrNull { it.lat } ?: -6.2000 }
+    val maxLat = remember(renderPoints) { renderPoints.maxOfOrNull { it.lat } ?: -6.1950 }
+    val minLng = remember(renderPoints) { renderPoints.minOfOrNull { it.lng } ?: 106.8160 }
+    val maxLng = remember(renderPoints) { renderPoints.maxOfOrNull { it.lng } ?: 106.8220 }
 
     val rawLatSpan = max(maxLat - minLat, 0.0012)
     val rawLngSpan = max(maxLng - minLng, 0.0012)
@@ -638,7 +659,7 @@ private fun NativeInteractiveRouteMapCanvas(
         panShiftTilesX,
         panShiftTilesY,
         zoomOutExtraMargin,
-        routePoints,
+        renderPoints,
         isCompactPreview
     ) {
         if (isCompactPreview || mapMode != RouteMapMode.STREET_MAP) {
@@ -648,12 +669,12 @@ private fun NativeInteractiveRouteMapCanvas(
 
             // 1. Collect all tiles directly touched by the GPS route line (e.g. Prigen -> Pasuruan)
             val routePathTiles = LinkedHashSet<Pair<Int, Int>>()
-            if (routePoints.isNotEmpty()) {
-                val step = (routePoints.size / 60).coerceAtLeast(1)
+            if (renderPoints.isNotEmpty()) {
+                val step = (renderPoints.size / 60).coerceAtLeast(1)
                 var prevTx = -1
                 var prevTy = -1
-                for (i in routePoints.indices step step) {
-                    val pt = routePoints[i]
+                for (i in renderPoints.indices step step) {
+                    val pt = renderPoints[i]
                     val tx = floor(lonToTileX(pt.lng, tileZoom)).toInt().coerceIn(0, maxTileIndex)
                     val ty = floor(latToTileY(pt.lat, tileZoom)).toInt().coerceIn(0, maxTileIndex)
                     routePathTiles.add(tx to ty)
@@ -669,7 +690,7 @@ private fun NativeInteractiveRouteMapCanvas(
                     prevTx = tx
                     prevTy = ty
                 }
-                val lastPt = routePoints.last()
+                val lastPt = renderPoints.last()
                 routePathTiles.add(
                     floor(lonToTileX(lastPt.lng, tileZoom)).toInt().coerceIn(0, maxTileIndex) to
                         floor(latToTileY(lastPt.lat, tileZoom)).toInt().coerceIn(0, maxTileIndex)
@@ -891,7 +912,7 @@ private fun NativeInteractiveRouteMapCanvas(
             )
         }
 
-        val activeSegments = if (routeSegments.isNotEmpty()) routeSegments else listOf(routePoints)
+        val activeSegments = if (renderSegments.isNotEmpty()) renderSegments else listOf(renderPoints)
         val projectedSegments = activeSegments.map { seg -> seg.map { project(it) } }
         val projectedAll = routePoints.map { project(it) }
 
@@ -1000,6 +1021,19 @@ private fun NativeInteractiveRouteMapCanvas(
                         )
                     }
                 }
+            }
+        }
+
+        if (!isCompactPreview && zoom >= 0.85f) {
+            val visibleMilestones = if (zoom < 1.35f) {
+                milestones.filterIndexed { index, _ -> index % 2 == 0 }
+            } else {
+                milestones
+            }
+            visibleMilestones.takeLast(80).forEach { milestone ->
+                val marker = project(RoutePoint(milestone.lat, milestone.lng, 0f, milestone.timestamp))
+                drawCircle(color = Color(0xFF19252E), radius = 7.5.dp.toPx(), center = marker)
+                drawCircle(color = Color(0xFF65DBA0), radius = 4.dp.toPx(), center = marker)
             }
         }
 

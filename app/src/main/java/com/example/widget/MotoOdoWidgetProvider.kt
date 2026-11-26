@@ -27,6 +27,10 @@ import com.example.MotoOdoApplication
 import com.example.R
 import com.example.model.GpsSignalQuality
 import com.example.model.MotionStatus
+import com.example.model.MaintenanceStatus
+import com.example.model.MaintenanceThresholds
+import com.example.model.MaintenanceType
+import com.example.model.calculateMaintenanceSummary
 import com.example.model.SpeedUnit
 import com.example.model.TelemetryFormatter
 import com.example.model.WidgetThemeStyle
@@ -270,6 +274,7 @@ class MotoOdoWidgetProvider : AppWidgetProvider() {
 
         fun updateAllWidgets(context: Context) {
             val appContext = context.applicationContext
+            MotoOdoWideWidgetProvider.updateAllWidgets(appContext)
             CoroutineScope(Dispatchers.IO).launch {
                 updateAllWidgetsSuspend(appContext, forceActiveOverride = null)
             }
@@ -306,6 +311,24 @@ class MotoOdoWidgetProvider : AppWidgetProvider() {
                 km = totalKm,
                 multiplier = unit.multiplier
             )
+            val maintenanceColors = runCatching {
+                app?.database?.v2Dao()?.getMaintenanceItemsOnce().orEmpty().map { item ->
+                    val status = calculateMaintenanceSummary(
+                        type = MaintenanceType.valueOf(item.type),
+                        thresholds = MaintenanceThresholds(item.yellowThresholdKm, item.orangeThresholdKm, item.redThresholdKm),
+                        lastServiceOdometerKm = item.lastServiceOdometerKm,
+                        lastServiceAtMillis = item.lastServiceAtMillis,
+                        optionalIntervalDays = item.optionalIntervalDays,
+                        currentOdometerKm = totalKm
+                    ).status
+                    when (status) {
+                        MaintenanceStatus.GREEN -> Color.parseColor("#65DBA0")
+                        MaintenanceStatus.YELLOW -> Color.parseColor("#E8B85B")
+                        MaintenanceStatus.ORANGE -> Color.parseColor("#E58A4B")
+                        MaintenanceStatus.RED -> Color.parseColor("#ED7979")
+                    }
+                }
+            }.getOrDefault(emptyList())
 
             val bitmap = renderSquareRingWidgetBitmap(
                 context = appContext,
@@ -317,7 +340,8 @@ class MotoOdoWidgetProvider : AppWidgetProvider() {
                 isGpsEnabled = isGpsEnabled,
                 isMoving = isMoving,
                 odoProgressFraction = odoRingProgress,
-                themeStyle = widgetTheme
+                themeStyle = widgetTheme,
+                maintenanceColors = maintenanceColors
             )
 
             val toggleIntent = Intent(appContext, MotoOdoWidgetProvider::class.java).apply {
@@ -380,7 +404,8 @@ class MotoOdoWidgetProvider : AppWidgetProvider() {
             isGpsEnabled: Boolean,
             isMoving: Boolean,
             odoProgressFraction: Float,
-            themeStyle: WidgetThemeStyle
+            themeStyle: WidgetThemeStyle,
+            maintenanceColors: List<Int>
         ): Bitmap {
             val sizePx = 560
             val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
@@ -596,6 +621,21 @@ class MotoOdoWidgetProvider : AppWidgetProvider() {
                 isMoving = isMoving,
                 boldTypeface = boldTypeface
             )
+
+            val labels = listOf("O", "R", "B", "S")
+            labels.forEachIndexed { index, label ->
+                val x = 172f + index * 72f
+                val color = maintenanceColors.getOrNull(index) ?: Color.parseColor("#65DBA0")
+                val circlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = Color.argb(38, Color.red(color), Color.green(color), Color.blue(color)) }
+                canvas.drawCircle(x, 520f, 22f, circlePaint)
+                val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    this.color = color
+                    textSize = 20f
+                    typeface = boldTypeface
+                    textAlign = Paint.Align.CENTER
+                }
+                canvas.drawText(label, x, 527f, labelPaint)
+            }
 
             return bmp
         }
