@@ -22,6 +22,7 @@ import android.os.Build
 import android.widget.RemoteViews
 import androidx.core.content.ContextCompat
 import androidx.core.content.res.ResourcesCompat
+import androidx.core.graphics.drawable.DrawableCompat
 import com.example.MainActivity
 import com.example.MotoOdoApplication
 import com.example.R
@@ -622,19 +623,18 @@ class MotoOdoWidgetProvider : AppWidgetProvider() {
                 boldTypeface = boldTypeface
             )
 
-            val labels = listOf("O", "R", "B", "S")
-            labels.forEachIndexed { index, label ->
+            val maintenanceIcons = listOf(R.drawable.ic_oil, R.drawable.ic_brake, R.drawable.ic_tire, R.drawable.ic_service)
+            maintenanceIcons.forEachIndexed { index, iconRes ->
                 val x = 172f + index * 72f
                 val color = maintenanceColors.getOrNull(index) ?: Color.parseColor("#65DBA0")
                 val circlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = Color.argb(38, Color.red(color), Color.green(color), Color.blue(color)) }
                 canvas.drawCircle(x, 520f, 22f, circlePaint)
-                val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    this.color = color
-                    textSize = 20f
-                    typeface = boldTypeface
-                    textAlign = Paint.Align.CENTER
+                ContextCompat.getDrawable(context, iconRes)?.let { source ->
+                    val icon = DrawableCompat.wrap(source.mutate())
+                    DrawableCompat.setTint(icon, color)
+                    icon.setBounds((x - 14f).toInt(), 506, (x + 14f).toInt(), 534)
+                    icon.draw(canvas)
                 }
-                canvas.drawText(label, x, 527f, labelPaint)
             }
 
             return bmp
