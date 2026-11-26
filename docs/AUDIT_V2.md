@@ -1,7 +1,7 @@
 # MOTO ODO 2.0 - Audit Baseline
 
-Tanggal audit: 2026-11-26  
-Branch: `redesign-v2`  
+Tanggal audit: 2026-11-26
+Branch: `redesign-v2`
 Baseline commit: `b77d051`
 
 ## Arsitektur saat ini
