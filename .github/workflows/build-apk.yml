@@ -5,12 +5,14 @@ on:
     branches:
       - main
       - master
+      - redesign-v2
     tags:
       - 'v*'
   pull_request:
     branches:
       - main
       - master
+      - redesign-v2
   workflow_dispatch:
 
 permissions:
@@ -85,7 +87,7 @@ jobs:
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD || 'android' }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || 'android' }}
         run: |
-          gradle assembleDebug assembleRelease --stacktrace
+          gradle testDebugUnitTest assembleDebug assembleRelease --stacktrace
 
       - name: Prepare Branded APK Output Files
         run: |
