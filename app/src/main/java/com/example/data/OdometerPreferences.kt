@@ -313,7 +313,15 @@ class OdometerPreferences(private val dataStore: DataStore<Preferences>) {
         sensitivityLevel: SensitivityLevel,
         gpsAccuracyFilter: GpsAccuracyFilter,
         powerMode: PowerMode,
-        speedUnit: SpeedUnit
+        speedUnit: SpeedUnit,
+        notificationsEnabled: Boolean = true,
+        themeMode: ThemeMode = ThemeMode.DARK,
+        bikeName: String = "Motor Saya",
+        widgetTheme: WidgetThemeStyle = WidgetThemeStyle.LAVENDER,
+        speedLimitEnabled: Boolean = false,
+        speedLimitKmh: Float = 80f,
+        speedAlertMode: SpeedAlertMode = SpeedAlertMode.VIBRATE_AND_SOUND,
+        milestoneInterval: MilestoneInterval = MilestoneInterval.KM1
     ) {
         dataStore.edit { prefs ->
             prefs[KEY_TOTAL_ODOMETER_KM] = totalOdometerKm.coerceAtLeast(0.0)
@@ -325,6 +333,14 @@ class OdometerPreferences(private val dataStore: DataStore<Preferences>) {
             prefs[KEY_GPS_ACCURACY_FILTER] = gpsAccuracyFilter.name
             prefs[KEY_POWER_MODE] = powerMode.name
             prefs[KEY_SPEED_UNIT] = speedUnit.name
+            prefs[KEY_NOTIFICATIONS_ENABLED] = notificationsEnabled
+            prefs[KEY_THEME_MODE] = themeMode.name
+            prefs[KEY_BIKE_NAME] = bikeName.trim().ifEmpty { "Motor Saya" }
+            prefs[KEY_WIDGET_THEME] = widgetTheme.name
+            prefs[KEY_SPEED_LIMIT_ENABLED] = speedLimitEnabled
+            prefs[KEY_SPEED_LIMIT_KMH] = speedLimitKmh.coerceIn(20f, 180f)
+            prefs[KEY_SPEED_ALERT_MODE] = speedAlertMode.name
+            prefs[KEY_MILESTONE_INTERVAL] = milestoneInterval.name
         }
     }
 }

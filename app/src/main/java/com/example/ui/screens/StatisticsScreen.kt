@@ -273,6 +273,11 @@ fun StatisticsScreen(
                         }
                     }
                     Spacer(Modifier.height(8.dp))
+                    Text(
+                        "Hari ini ${String.format(Locale("id", "ID"), "%.2f", statistics.estimatedFuelLitersToday)} L • Minggu ini ${String.format(Locale("id", "ID"), "%.2f", statistics.estimatedFuelLitersThisWeek)} L",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.onSurfaceVariant
+                    )
                     Text("Estimasi berbasis jarak valid dan konfigurasi bertanggal efektif; bukan catatan pembelian bensin.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                 }
             }

@@ -23,6 +23,10 @@ import com.example.model.RoutePoint
 import com.example.model.RouteMilestone
 import com.example.model.SensitivityLevel
 import com.example.model.SpeedUnit
+import com.example.model.SpeedAlertMode
+import com.example.model.ThemeMode
+import com.example.model.WidgetThemeStyle
+import com.example.model.MilestoneInterval
 import com.example.model.calculateMaintenanceSummary
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -409,6 +413,14 @@ class TripRepository(
             put("gpsAccuracyFilter", snapshot.settings.gpsAccuracyFilter.name)
             put("powerMode", snapshot.settings.powerMode.name)
             put("speedUnit", snapshot.settings.speedUnit.name)
+            put("notificationsEnabled", snapshot.settings.notificationsEnabled)
+            put("themeMode", snapshot.settings.themeMode.name)
+            put("bikeName", snapshot.settings.bikeName)
+            put("widgetTheme", snapshot.settings.widgetTheme.name)
+            put("speedLimitEnabled", snapshot.settings.isSpeedLimitEnabled)
+            put("speedLimitKmh", snapshot.settings.speedLimitKmh.toDouble())
+            put("speedAlertMode", snapshot.settings.speedAlertMode.name)
+            put("milestoneInterval", snapshot.settings.milestoneInterval.name)
         })
         root.put("trips", JSONArray().apply { tripDao.getAllTripsOnce().forEach { put(it.toJson()) } })
         root.put("explorationPoints", JSONArray().apply { v2Dao.getExplorationPointsOnce().forEach { put(it.toJson()) } })
@@ -432,7 +444,15 @@ class TripRepository(
             sensitivityLevel = enumValueOrDefault(settings?.optString("sensitivityLevel"), SensitivityLevel.MEDIUM),
             gpsAccuracyFilter = enumValueOrDefault(settings?.optString("gpsAccuracyFilter"), GpsAccuracyFilter.BALANCED_22M),
             powerMode = enumValueOrDefault(settings?.optString("powerMode"), PowerMode.HIGH_PRECISION),
-            speedUnit = enumValueOrDefault(settings?.optString("speedUnit"), SpeedUnit.KMH)
+            speedUnit = enumValueOrDefault(settings?.optString("speedUnit"), SpeedUnit.KMH),
+            notificationsEnabled = settings?.optBoolean("notificationsEnabled", true) ?: true,
+            themeMode = enumValueOrDefault(settings?.optString("themeMode"), ThemeMode.DARK),
+            bikeName = settings?.optString("bikeName", "Motor Saya") ?: "Motor Saya",
+            widgetTheme = enumValueOrDefault(settings?.optString("widgetTheme"), WidgetThemeStyle.LAVENDER),
+            speedLimitEnabled = settings?.optBoolean("speedLimitEnabled", false) ?: false,
+            speedLimitKmh = settings?.optDouble("speedLimitKmh", 80.0)?.toFloat() ?: 80f,
+            speedAlertMode = enumValueOrDefault(settings?.optString("speedAlertMode"), SpeedAlertMode.VIBRATE_AND_SOUND),
+            milestoneInterval = enumValueOrDefault(settings?.optString("milestoneInterval"), MilestoneInterval.KM1)
         )
         val trips = root.optJSONArray("trips").toObjects { tripFromJson(it) }
         if (trips.isNotEmpty()) tripDao.insertAllTrips(trips)

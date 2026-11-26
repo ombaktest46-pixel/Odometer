@@ -6,7 +6,7 @@
 - Room migrates from version 1 to version 2 with explicit SQL and no destructive fallback.
 - Permanent odometer remains in DataStore and is never reduced when trip history, maintenance, or exploration data is reset.
 - Exploration data is stored separately from trip history. Deleting trip history does not delete explored routes; a separate confirmed action exists in Settings.
-- Backup schema v2 exports trips, exploration points, milestones, maintenance, maintenance history, fuel configurations, odometer, and settings. Missing v2 arrays in a v1 backup are treated as empty and defaults are created.
+- Backup schema v2 exports trips, exploration points, milestones, maintenance, maintenance history, fuel configurations, odometer, and all relevant visual/GPS/widget/milestone settings. Missing v2 arrays in a v1 backup are treated as empty and defaults are created.
 
 ## GPS and milestones
 
@@ -21,7 +21,7 @@ Each component stores independent yellow/orange/red kilometer thresholds, last-s
 
 ## Fuel estimates
 
-Fuel configurations are stored with an effective timestamp. Dashboard and Statistics calculate current-month estimated liters and cost from valid trip distance. These values represent estimated fuel used, not fuel purchased.
+Fuel configurations are stored with an effective timestamp. Dashboard and Statistics calculate daily, weekly, and monthly liters/cost per trip using the configuration effective on that trip date. These values represent estimated fuel used, not fuel purchased.
 
 ## Map performance
 

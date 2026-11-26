@@ -66,7 +66,14 @@ import com.example.ui.components.VectorRouteMapCanvas
 import com.example.ui.theme.InterFontFamily
 import java.text.SimpleDateFormat
 import java.util.Date
+import java.util.Calendar
 import java.util.Locale
+
+private enum class HistoryDateFilter(val label: String) {
+    ALL("Semua"),
+    DAYS_7("7 Hari"),
+    TODAY("Hari Ini")
+}
 
 @Composable
 fun HistoryScreen(
@@ -85,6 +92,23 @@ fun HistoryScreen(
     var selectedTrip by remember { mutableStateOf<TripEntity?>(null) }
     var showOverviewMap by remember { mutableStateOf(true) }
     var showClearAllDialog by remember { mutableStateOf(false) }
+    var dateFilter by remember { mutableStateOf(HistoryDateFilter.ALL) }
+
+    val filterStartMillis = remember(dateFilter) {
+        val calendar = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+            if (dateFilter == HistoryDateFilter.DAYS_7) add(Calendar.DAY_OF_YEAR, -6)
+        }
+        when (dateFilter) {
+            HistoryDateFilter.ALL -> Long.MIN_VALUE
+            else -> calendar.timeInMillis
+        }
+    }
+    val filteredTrips = remember(trips, filterStartMillis) { trips.filter { it.startTimeMillis >= filterStartMillis } }
+    val filteredExploration = remember(explorationPoints, filterStartMillis) { explorationPoints.filter { it.sessionStartMillis >= filterStartMillis } }
 
     if (selectedTrip != null) {
         BackHandler {
@@ -104,19 +128,19 @@ fun HistoryScreen(
         return
     }
 
-    val latestTripWithRoute = remember(trips) {
-        trips.firstOrNull { RouteJsonCodec.decodeRoutePoints(it.routePointsJson).isNotEmpty() }
-            ?: trips.firstOrNull()
+    val latestTripWithRoute = remember(filteredTrips) {
+        filteredTrips.firstOrNull { RouteJsonCodec.decodeRoutePoints(it.routePointsJson).isNotEmpty() }
+            ?: filteredTrips.firstOrNull()
     }
-    val overviewRouteSegments = remember(trips, explorationPoints) {
-        if (explorationPoints.isNotEmpty()) {
-            explorationPoints.groupBy { it.sessionStartMillis }.values.map { segment ->
+    val overviewRouteSegments = remember(filteredTrips, filteredExploration) {
+        if (filteredExploration.isNotEmpty()) {
+            filteredExploration.groupBy { it.sessionStartMillis }.values.map { segment ->
                 segment.sortedBy { it.sequence }.map { point ->
                     com.example.model.RoutePoint(point.latitude, point.longitude, point.speedKmh, point.timestampMillis)
                 }
             }
         } else {
-            trips.mapNotNull { trip -> RouteJsonCodec.decodeRoutePoints(trip.routePointsJson).takeIf { it.isNotEmpty() } }
+            filteredTrips.mapNotNull { trip -> RouteJsonCodec.decodeRoutePoints(trip.routePointsJson).takeIf { it.isNotEmpty() } }
         }
     }
     val overviewRoutePoints = remember(overviewRouteSegments) {
@@ -149,7 +173,7 @@ fun HistoryScreen(
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = "${trips.size} perjalanan tercatat • Ketuk kartu untuk melihat peta detail",
+                        text = "${filteredTrips.size} perjalanan • Ketuk kartu untuk melihat peta detail",
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurfaceVariant
                     )
@@ -210,6 +234,24 @@ fun HistoryScreen(
                 }
             }
 
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                HistoryDateFilter.entries.forEach { filter ->
+                    val selected = dateFilter == filter
+                    TextButton(
+                        onClick = { dateFilter = filter },
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (selected) cs.primary.copy(alpha = 0.16f) else cs.surface)
+                    ) {
+                        Text(filter.label, color = if (selected) cs.primary else cs.onSurfaceVariant)
+                    }
+                }
+            }
+
             Spacer(modifier = Modifier.height(12.dp))
 
             // 2. Small Informational Card for Permanent Odometer Protection
@@ -262,7 +304,7 @@ fun HistoryScreen(
                     }
                 }
 
-                if (trips.isEmpty()) {
+                if (filteredTrips.isEmpty()) {
                     item {
                         MotoCard(
                             modifier = Modifier.fillMaxWidth(),
@@ -304,7 +346,7 @@ fun HistoryScreen(
                         }
                     }
                 } else {
-                    items(trips, key = { it.id }) { trip ->
+                    items(filteredTrips, key = { it.id }) { trip ->
                         TripHistoryItemCard(
                             trip = trip,
                             speedUnit = speedUnit,

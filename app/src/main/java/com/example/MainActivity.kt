@@ -184,6 +184,7 @@ fun MotoOdoMainApp(
     val maintenanceState by viewModel.maintenanceState.collectAsStateWithLifecycle()
     val milestonesState by viewModel.milestonesState.collectAsStateWithLifecycle()
     val fuelConfigsState by viewModel.fuelConfigsState.collectAsStateWithLifecycle()
+    val maintenanceHistoryState by viewModel.maintenanceHistoryState.collectAsStateWithLifecycle()
     val snackbarMessage by viewModel.snackbarMessage.collectAsStateWithLifecycle()
 
     var currentTab by rememberSaveable { mutableStateOf(MotoOdoTab.DASHBOARD) }
@@ -477,6 +478,7 @@ fun MotoOdoMainApp(
                     totalOdometerKm = telemetryState.totalOdometerKm,
                     tripOdometerKm = telemetryState.tripOdometerKm,
                     maintenance = maintenanceState,
+                    maintenanceHistory = maintenanceHistoryState,
                     fuelConfig = fuelConfigsState.firstOrNull(),
                     onToggleAutoTracking = { enabled ->
                         if (enabled) {

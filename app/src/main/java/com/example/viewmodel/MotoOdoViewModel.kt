@@ -84,15 +84,13 @@ class MotoOdoViewModel(
         TelemetryStateHolder.telemetryState,
         tripRepository.fuelConfigsFlow
     ) { trips, persisted, live, fuelConfigs ->
-        val activeFuelConfig = fuelConfigs.firstOrNull()
         StatisticsCalculator.compute(
             trips = trips,
             permanentTotalOdometerKm = maxOf(persisted.totalOdometerKm, live.totalOdometerKm),
             activeTripDistanceKm = live.activeRideDistanceKm,
             activeTripDurationSeconds = live.activeRideDurationSeconds,
             activeMinMovingSpeedKmh = live.minMovingSpeedKmh,
-            fuelKmPerLiter = activeFuelConfig?.kmPerLiter ?: 40.0,
-            fuelPricePerLiter = activeFuelConfig?.pricePerLiter ?: 10_000.0
+            fuelConfigs = fuelConfigs
         )
     }.stateIn(
         scope = viewModelScope,

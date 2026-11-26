@@ -16,6 +16,7 @@
 - Widget 4x2 with cached vector map snapshot, active/historical routes, milestones, odometer, GPS/tracking status, and maintenance indicators.
 - Native splash screen using the supplied dark scenic artwork.
 - Backup JSON schema v2 while retaining import compatibility with schema v1.
+- Full v2 settings backup, visible maintenance history, history date filters, and daily/weekly/monthly effective-dated fuel estimates.
 
 ### Changed
 

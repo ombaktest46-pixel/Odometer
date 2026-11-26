@@ -70,6 +70,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.GpsAccuracyFilter
 import com.example.data.FuelConfigEntity
+import com.example.data.MaintenanceHistoryEntity
 import com.example.model.MaintenanceSummary
 import com.example.model.MaintenanceThresholds
 import com.example.model.MaintenanceType
@@ -90,6 +91,7 @@ fun SettingsScreen(
     totalOdometerKm: Double,
     tripOdometerKm: Double,
     maintenance: List<MaintenanceSummary> = emptyList(),
+    maintenanceHistory: List<MaintenanceHistoryEntity> = emptyList(),
     fuelConfig: FuelConfigEntity? = null,
     onToggleAutoTracking: (Boolean) -> Unit,
     onThemeModeSelected: (ThemeMode) -> Unit,
@@ -604,6 +606,20 @@ fun SettingsScreen(
                             Text("Atur", style = MaterialTheme.typography.labelLarge, color = cs.primary)
                         }
                         Spacer(Modifier.height(8.dp))
+                    }
+                    if (maintenanceHistory.isNotEmpty()) {
+                        HorizontalDivider(color = cs.outline)
+                        Spacer(Modifier.height(10.dp))
+                        Text("Riwayat maintenance terbaru", style = MaterialTheme.typography.titleSmall, color = cs.onSurface)
+                        maintenanceHistory.take(4).forEach { entry ->
+                            val label = runCatching { MaintenanceType.valueOf(entry.type).label }.getOrDefault(entry.type)
+                            Text(
+                                "$label • ${TelemetryFormatter.formatOdometer(entry.performedAtOdometerKm)} km${entry.note.takeIf { it.isNotBlank() }?.let { " • $it" }.orEmpty()}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 5.dp)
+                            )
+                        }
                     }
                 }
             }

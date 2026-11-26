@@ -1,6 +1,7 @@
 package com.example.viewmodel
 
 import com.example.data.TripEntity
+import com.example.data.FuelConfigEntity
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -25,6 +26,10 @@ data class RideStatistics(
     val overallAvgSpeedKmh: Float = 0f,
     val estimatedFuelLitersThisMonth: Double = 0.0,
     val estimatedFuelCostThisMonth: Double = 0.0,
+    val estimatedFuelLitersToday: Double = 0.0,
+    val estimatedFuelCostToday: Double = 0.0,
+    val estimatedFuelLitersThisWeek: Double = 0.0,
+    val estimatedFuelCostThisWeek: Double = 0.0,
     val fuelKmPerLiter: Double = 40.0,
     val fuelPricePerLiter: Double = 10_000.0,
     val dailyChartPoints: List<ChartBarPoint> = emptyList(),
@@ -41,8 +46,7 @@ object StatisticsCalculator {
         activeTripDistanceKm: Double,
         activeTripDurationSeconds: Long,
         activeMinMovingSpeedKmh: Float = 0f,
-        fuelKmPerLiter: Double = 40.0,
-        fuelPricePerLiter: Double = 10_000.0,
+        fuelConfigs: List<FuelConfigEntity> = emptyList(),
         nowMillis: Long = System.currentTimeMillis()
     ): RideStatistics {
         val calNow = Calendar.getInstance().apply { timeInMillis = nowMillis }
@@ -174,8 +178,32 @@ object StatisticsCalculator {
             )
         }
 
-        val safeConsumption = fuelKmPerLiter.coerceAtLeast(0.1)
-        val monthFuelLiters = monthKm / safeConsumption
+        val sortedFuelConfigs = fuelConfigs.sortedByDescending { it.effectiveFromMillis }
+        val activeFuel = sortedFuelConfigs.firstOrNull()
+        val defaultConsumption = activeFuel?.kmPerLiter?.coerceAtLeast(0.1) ?: 40.0
+        val defaultPrice = activeFuel?.pricePerLiter?.coerceAtLeast(0.0) ?: 10_000.0
+        fun fuelForPeriod(startMillis: Long): Pair<Double, Double> {
+            var liters = 0.0
+            var cost = 0.0
+            trips.asSequence().filter { it.startTimeMillis >= startMillis }.forEach { trip ->
+                val config = sortedFuelConfigs.firstOrNull { it.effectiveFromMillis <= trip.startTimeMillis }
+                    ?: sortedFuelConfigs.lastOrNull()
+                val consumption = config?.kmPerLiter?.coerceAtLeast(0.1) ?: defaultConsumption
+                val price = config?.pricePerLiter?.coerceAtLeast(0.0) ?: defaultPrice
+                val tripLiters = trip.distanceKm / consumption
+                liters += tripLiters
+                cost += tripLiters * price
+            }
+            if (activeTripDistanceKm > 0.0) {
+                val activeLiters = activeTripDistanceKm / defaultConsumption
+                liters += activeLiters
+                cost += activeLiters * defaultPrice
+            }
+            return liters to cost
+        }
+        val todayFuel = fuelForPeriod(startOfTodayMillis)
+        val weekFuel = fuelForPeriod(startOfWeekMillis)
+        val monthFuel = fuelForPeriod(startOfMonthMillis)
         return RideStatistics(
             todayDistanceKm = todayKm,
             thisWeekDistanceKm = weekKm,
@@ -186,10 +214,14 @@ object StatisticsCalculator {
             allTimeMaxSpeedKmh = maxSpd,
             allTimeMinMovingSpeedKmh = minMovingSpd.takeUnless { it == Float.MAX_VALUE } ?: 0f,
             overallAvgSpeedKmh = overallAvgSpd,
-            estimatedFuelLitersThisMonth = monthFuelLiters,
-            estimatedFuelCostThisMonth = monthFuelLiters * fuelPricePerLiter.coerceAtLeast(0.0),
-            fuelKmPerLiter = safeConsumption,
-            fuelPricePerLiter = fuelPricePerLiter.coerceAtLeast(0.0),
+            estimatedFuelLitersThisMonth = monthFuel.first,
+            estimatedFuelCostThisMonth = monthFuel.second,
+            estimatedFuelLitersToday = todayFuel.first,
+            estimatedFuelCostToday = todayFuel.second,
+            estimatedFuelLitersThisWeek = weekFuel.first,
+            estimatedFuelCostThisWeek = weekFuel.second,
+            fuelKmPerLiter = defaultConsumption,
+            fuelPricePerLiter = defaultPrice,
             dailyChartPoints = dailyBars,
             monthlyChartPoints = monthlyBars
         )
