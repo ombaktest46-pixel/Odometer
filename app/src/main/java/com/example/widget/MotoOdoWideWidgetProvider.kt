@@ -18,12 +18,12 @@ import com.example.MainActivity
 import com.example.MotoOdoApplication
 import com.example.R
 import com.example.data.ExplorationPointEntity
-import com.example.data.MilestoneEntity
 import com.example.model.MaintenanceStatus
 import com.example.model.MaintenanceThresholds
 import com.example.model.MaintenanceType
 import com.example.model.MotionStatus
 import com.example.model.RoutePoint
+import com.example.model.RouteMilestone
 import com.example.model.TelemetryFormatter
 import com.example.model.calculateMaintenanceSummary
 import com.example.service.TelemetryStateHolder
@@ -78,7 +78,9 @@ class MotoOdoWideWidgetProvider : AppWidgetProvider() {
                     moving = live.motionStatus == MotionStatus.MOVING,
                     exploration = exploration,
                     activeRoute = live.currentRoutePoints,
-                    milestones = storedMilestones,
+                    milestones = storedMilestones.map {
+                        RouteMilestone(it.distanceMeters, it.latitude, it.longitude, it.timestampMillis)
+                    } + live.currentMilestones,
                     maintenanceColors = maintenanceColors
                 )
                 val toggle = PendingIntent.getBroadcast(
@@ -113,7 +115,7 @@ class MotoOdoWideWidgetProvider : AppWidgetProvider() {
             moving: Boolean,
             exploration: List<ExplorationPointEntity>,
             activeRoute: List<RoutePoint>,
-            milestones: List<MilestoneEntity>,
+            milestones: List<RouteMilestone>,
             maintenanceColors: List<Int>
         ): Bitmap {
             val width = 1_000
@@ -151,7 +153,7 @@ class MotoOdoWideWidgetProvider : AppWidgetProvider() {
             return bitmap
         }
 
-        private fun drawMap(canvas: Canvas, bounds: RectF, exploration: List<ExplorationPointEntity>, activeRoute: List<RoutePoint>, milestones: List<MilestoneEntity>) {
+        private fun drawMap(canvas: Canvas, bounds: RectF, exploration: List<ExplorationPointEntity>, activeRoute: List<RoutePoint>, milestones: List<RouteMilestone>) {
             canvas.drawRoundRect(bounds, 42f, 42f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#10212A") })
             val historicalSegments = exploration.groupBy { it.sessionStartMillis }.values.map { segment ->
                 RouteGeometryOptimizer.simplify(
@@ -181,7 +183,7 @@ class MotoOdoWideWidgetProvider : AppWidgetProvider() {
             historicalSegments.forEach { route(it, Color.parseColor("#398FDF"), 5f) }
             route(active, Color.parseColor("#65DBA0"), 9f)
             milestones.takeLast(12).forEach { milestone ->
-                val p = point(RoutePoint(milestone.latitude, milestone.longitude, 0f, milestone.timestampMillis))
+                val p = point(RoutePoint(milestone.lat, milestone.lng, 0f, milestone.timestamp))
                 canvas.drawCircle(p.x, p.y, 7f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE })
                 canvas.drawCircle(p.x, p.y, 4f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#65DBA0") })
             }

@@ -1,6 +1,7 @@
 # Files Changed for MOTO ODO 2.0
 
 - `.github/workflows/build-apk.yml`
+- `CHANGELOG.md`
 - `app/build.gradle.kts`
 - `app/schemas/com.example.data.MotoOdoDatabase/2.json`
 - `app/src/main/AndroidManifest.xml`
@@ -48,3 +49,7 @@
 - `app/src/main/res/xml/moto_odo_widget_4x2_info.xml`
 - `app/src/test/java/com/example/V2DomainTest.kt`
 - `docs/AUDIT_V2.md`
+- `docs/FILES_CHANGED_V2.md`
+- `docs/MOTO_ODO_V2_FEATURES.md`
+- `docs/PERFORMANCE_REPORT_V2.md`
+- `docs/TEST_REPORT_V2.md`

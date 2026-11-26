@@ -469,7 +469,7 @@ private fun TripEntity.toJson() = JSONObject().apply {
 }
 
 private fun tripFromJson(value: JSONObject) = TripEntity(
-    startTimeMillis = value.getLong("startTimeMillis"), endTimeMillis = value.getLong("endTimeMillis"), distanceKm = value.getDouble("distanceKm"),
+    id = value.optLong("id", 0L), startTimeMillis = value.getLong("startTimeMillis"), endTimeMillis = value.getLong("endTimeMillis"), distanceKm = value.getDouble("distanceKm"),
     durationSeconds = value.getLong("durationSeconds"), avgSpeedKmh = value.getDouble("avgSpeedKmh").toFloat(), maxSpeedKmh = value.getDouble("maxSpeedKmh").toFloat(),
     minMovingSpeedKmh = value.optDouble("minMovingSpeedKmh", 0.0).toFloat(), startCoordLabel = value.optString("startCoordLabel", "Rute Tersimpan"),
     endCoordLabel = value.optString("endCoordLabel", "Titik Akhir"), routePointsJson = value.optString("routePointsJson", "[]"), isSimulated = value.optBoolean("isSimulated", false),
