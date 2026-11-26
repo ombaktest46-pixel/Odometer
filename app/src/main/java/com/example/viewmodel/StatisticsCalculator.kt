@@ -21,7 +21,12 @@ data class RideStatistics(
     val totalRecordedTripsCount: Int = 0,
     val totalDrivingDurationSeconds: Long = 0L,
     val allTimeMaxSpeedKmh: Float = 0f,
+    val allTimeMinMovingSpeedKmh: Float = 0f,
     val overallAvgSpeedKmh: Float = 0f,
+    val estimatedFuelLitersThisMonth: Double = 0.0,
+    val estimatedFuelCostThisMonth: Double = 0.0,
+    val fuelKmPerLiter: Double = 40.0,
+    val fuelPricePerLiter: Double = 10_000.0,
     val dailyChartPoints: List<ChartBarPoint> = emptyList(),
     val monthlyChartPoints: List<ChartBarPoint> = emptyList()
 )
@@ -35,6 +40,9 @@ object StatisticsCalculator {
         permanentTotalOdometerKm: Double,
         activeTripDistanceKm: Double,
         activeTripDurationSeconds: Long,
+        activeMinMovingSpeedKmh: Float = 0f,
+        fuelKmPerLiter: Double = 40.0,
+        fuelPricePerLiter: Double = 10_000.0,
         nowMillis: Long = System.currentTimeMillis()
     ): RideStatistics {
         val calNow = Calendar.getInstance().apply { timeInMillis = nowMillis }
@@ -73,6 +81,7 @@ object StatisticsCalculator {
         var monthKm = activeTripDistanceKm
         var totalDurationSec = activeTripDurationSeconds
         var maxSpd = 0f
+        var minMovingSpd = activeMinMovingSpeedKmh.takeIf { it > 0f } ?: Float.MAX_VALUE
         var weightedSpeedSum = 0.0
 
         for (trip in trips) {
@@ -88,6 +97,9 @@ object StatisticsCalculator {
             totalDurationSec += trip.durationSeconds
             if (trip.maxSpeedKmh > maxSpd) {
                 maxSpd = trip.maxSpeedKmh
+            }
+            if (trip.minMovingSpeedKmh > 0f && trip.minMovingSpeedKmh < minMovingSpd) {
+                minMovingSpd = trip.minMovingSpeedKmh
             }
             weightedSpeedSum += trip.avgSpeedKmh * trip.durationSeconds
         }
@@ -162,6 +174,8 @@ object StatisticsCalculator {
             )
         }
 
+        val safeConsumption = fuelKmPerLiter.coerceAtLeast(0.1)
+        val monthFuelLiters = monthKm / safeConsumption
         return RideStatistics(
             todayDistanceKm = todayKm,
             thisWeekDistanceKm = weekKm,
@@ -170,7 +184,12 @@ object StatisticsCalculator {
             totalRecordedTripsCount = trips.size,
             totalDrivingDurationSeconds = totalDurationSec,
             allTimeMaxSpeedKmh = maxSpd,
+            allTimeMinMovingSpeedKmh = minMovingSpd.takeUnless { it == Float.MAX_VALUE } ?: 0f,
             overallAvgSpeedKmh = overallAvgSpd,
+            estimatedFuelLitersThisMonth = monthFuelLiters,
+            estimatedFuelCostThisMonth = monthFuelLiters * fuelPricePerLiter.coerceAtLeast(0.0),
+            fuelKmPerLiter = safeConsumption,
+            fuelPricePerLiter = fuelPricePerLiter.coerceAtLeast(0.0),
             dailyChartPoints = dailyBars,
             monthlyChartPoints = monthlyBars
         )

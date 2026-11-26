@@ -12,6 +12,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.model.GpsAccuracyFilter
 import com.example.model.PowerMode
+import com.example.model.MilestoneInterval
 import com.example.model.SensitivityLevel
 import com.example.model.SettingsState
 import com.example.model.SpeedAlertMode
@@ -33,7 +34,9 @@ data class PersistedOdometerData(
     val activeSessionDurationSeconds: Long = 0L,
     val activeSessionStartMillis: Long = 0L,
     val activeSessionMaxSpeedKmh: Float = 0f,
+    val activeSessionMinSpeedKmh: Float = 0f,
     val activeSessionRouteJson: String = "[]",
+    val activeSessionMilestonesJson: String = "[]",
     val settings: SettingsState = SettingsState()
 )
 
@@ -53,7 +56,9 @@ class OdometerPreferences(private val dataStore: DataStore<Preferences>) {
         val KEY_ACTIVE_SESSION_DURATION_SEC = longPreferencesKey("active_session_duration_sec")
         val KEY_ACTIVE_SESSION_START_MS = longPreferencesKey("active_session_start_ms")
         val KEY_ACTIVE_SESSION_MAX_SPEED = floatPreferencesKey("active_session_max_speed")
+        val KEY_ACTIVE_SESSION_MIN_SPEED = floatPreferencesKey("active_session_min_speed")
         val KEY_ACTIVE_SESSION_ROUTE_JSON = stringPreferencesKey("active_session_route_json")
+        val KEY_ACTIVE_SESSION_MILESTONES_JSON = stringPreferencesKey("active_session_milestones_json")
 
         // Settings Keys
         val KEY_AUTO_TRACKING_ENABLED = booleanPreferencesKey("auto_tracking_enabled")
@@ -72,21 +77,13 @@ class OdometerPreferences(private val dataStore: DataStore<Preferences>) {
         val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
         val KEY_BIKE_NAME = stringPreferencesKey("bike_name")
         val KEY_WIDGET_THEME = stringPreferencesKey("widget_theme")
+        val KEY_MILESTONE_INTERVAL = stringPreferencesKey("milestone_interval")
     }
 
     suspend fun cleanUpSimulationResidueOnce() {
         dataStore.edit { prefs ->
             val alreadyCleaned = prefs[KEY_SIMULATION_CLEANED_V2] ?: false
             if (!alreadyCleaned) {
-                prefs[KEY_TOTAL_ODOMETER_KM] = 0.0
-                prefs[KEY_TRIP_ODOMETER_KM] = 0.0
-                prefs[KEY_TRIP_DURATION_SECONDS] = 0L
-                prefs[KEY_TRIP_MAX_SPEED_KMH] = 0f
-                prefs[KEY_ACTIVE_SESSION_DIST_KM] = 0.0
-                prefs[KEY_ACTIVE_SESSION_DURATION_SEC] = 0L
-                prefs[KEY_ACTIVE_SESSION_START_MS] = 0L
-                prefs[KEY_ACTIVE_SESSION_MAX_SPEED] = 0f
-                prefs[KEY_ACTIVE_SESSION_ROUTE_JSON] = "[]"
                 prefs[KEY_SIMULATION_CLEANED_V2] = true
             }
         }
@@ -114,12 +111,16 @@ class OdometerPreferences(private val dataStore: DataStore<Preferences>) {
         }.getOrDefault(SpeedAlertMode.VIBRATE_AND_SOUND)
 
         val themeMode = runCatching {
-            ThemeMode.valueOf(prefs[KEY_THEME_MODE] ?: ThemeMode.SYSTEM.name)
-        }.getOrDefault(ThemeMode.SYSTEM)
+            ThemeMode.valueOf(prefs[KEY_THEME_MODE] ?: ThemeMode.DARK.name)
+        }.getOrDefault(ThemeMode.DARK)
 
         val widgetTheme = runCatching {
             WidgetThemeStyle.valueOf(prefs[KEY_WIDGET_THEME] ?: WidgetThemeStyle.LAVENDER.name)
         }.getOrDefault(WidgetThemeStyle.LAVENDER)
+
+        val milestoneInterval = runCatching {
+            MilestoneInterval.valueOf(prefs[KEY_MILESTONE_INTERVAL] ?: MilestoneInterval.KM1.name)
+        }.getOrDefault(MilestoneInterval.KM1)
 
         val rawBikeName = prefs[KEY_BIKE_NAME]?.trim().orEmpty()
         val bikeName = if (rawBikeName.isNotEmpty()) rawBikeName else "Motor Saya"
@@ -133,7 +134,9 @@ class OdometerPreferences(private val dataStore: DataStore<Preferences>) {
             activeSessionDurationSeconds = prefs[KEY_ACTIVE_SESSION_DURATION_SEC] ?: 0L,
             activeSessionStartMillis = prefs[KEY_ACTIVE_SESSION_START_MS] ?: 0L,
             activeSessionMaxSpeedKmh = prefs[KEY_ACTIVE_SESSION_MAX_SPEED] ?: 0f,
+            activeSessionMinSpeedKmh = prefs[KEY_ACTIVE_SESSION_MIN_SPEED] ?: 0f,
             activeSessionRouteJson = prefs[KEY_ACTIVE_SESSION_ROUTE_JSON] ?: "[]",
+            activeSessionMilestonesJson = prefs[KEY_ACTIVE_SESSION_MILESTONES_JSON] ?: "[]",
             settings = SettingsState(
                 isAutoTrackingEnabled = prefs[KEY_AUTO_TRACKING_ENABLED] ?: false,
                 sensitivityLevel = sensitivity,
@@ -147,7 +150,8 @@ class OdometerPreferences(private val dataStore: DataStore<Preferences>) {
                 speedAlertMode = alertMode,
                 themeMode = themeMode,
                 bikeName = bikeName,
-                widgetTheme = widgetTheme
+                widgetTheme = widgetTheme,
+                milestoneInterval = milestoneInterval
             )
         )
     }
@@ -162,7 +166,9 @@ class OdometerPreferences(private val dataStore: DataStore<Preferences>) {
         activeSessionDurationSec: Long,
         activeSessionStartMs: Long,
         activeSessionMaxSpeed: Float,
-        activeSessionRouteJson: String
+        activeSessionMinSpeed: Float,
+        activeSessionRouteJson: String,
+        activeSessionMilestonesJson: String
     ) {
         if (deltaKm < 0.0) return
         dataStore.edit { prefs ->
@@ -182,7 +188,9 @@ class OdometerPreferences(private val dataStore: DataStore<Preferences>) {
             prefs[KEY_ACTIVE_SESSION_DURATION_SEC] = activeSessionDurationSec
             prefs[KEY_ACTIVE_SESSION_START_MS] = activeSessionStartMs
             prefs[KEY_ACTIVE_SESSION_MAX_SPEED] = activeSessionMaxSpeed
+            prefs[KEY_ACTIVE_SESSION_MIN_SPEED] = activeSessionMinSpeed
             prefs[KEY_ACTIVE_SESSION_ROUTE_JSON] = activeSessionRouteJson
+            prefs[KEY_ACTIVE_SESSION_MILESTONES_JSON] = activeSessionMilestonesJson
         }
     }
 
@@ -192,7 +200,9 @@ class OdometerPreferences(private val dataStore: DataStore<Preferences>) {
             prefs[KEY_ACTIVE_SESSION_DURATION_SEC] = 0L
             prefs[KEY_ACTIVE_SESSION_START_MS] = 0L
             prefs[KEY_ACTIVE_SESSION_MAX_SPEED] = 0f
+            prefs[KEY_ACTIVE_SESSION_MIN_SPEED] = 0f
             prefs[KEY_ACTIVE_SESSION_ROUTE_JSON] = "[]"
+            prefs[KEY_ACTIVE_SESSION_MILESTONES_JSON] = "[]"
         }
     }
 
@@ -270,6 +280,10 @@ class OdometerPreferences(private val dataStore: DataStore<Preferences>) {
         dataStore.edit { prefs ->
             prefs[KEY_WIDGET_THEME] = theme.name
         }
+    }
+
+    suspend fun setMilestoneInterval(interval: MilestoneInterval) {
+        dataStore.edit { prefs -> prefs[KEY_MILESTONE_INTERVAL] = interval.name }
     }
 
     suspend fun setSpeedLimitEnabled(enabled: Boolean) {

@@ -25,6 +25,8 @@ import com.example.MainActivity
 import com.example.MotoOdoApplication
 import com.example.R
 import com.example.data.OdometerPreferences
+import com.example.data.MilestoneEntity
+import com.example.data.MilestoneJsonCodec
 import com.example.data.RouteJsonCodec
 import com.example.data.TripEntity
 import com.example.data.TripRepository
@@ -32,6 +34,7 @@ import com.example.model.GpsSignalQuality
 import com.example.model.MotionStatus
 import com.example.model.PowerMode
 import com.example.model.RoutePoint
+import com.example.model.RouteMilestone
 import com.example.model.SettingsState
 import com.example.model.TelemetryFormatter
 import com.google.android.gms.location.FusedLocationProviderClient
@@ -96,6 +99,7 @@ class AutoTrackingService : Service() {
     private lateinit var notificationManager: NotificationManager
     private lateinit var odometerPreferences: OdometerPreferences
     private lateinit var tripRepository: TripRepository
+    private lateinit var maintenanceNotificationController: MaintenanceNotificationController
 
     private val motionProcessor = GpsMotionProcessor()
     private var wakeLock: PowerManager.WakeLock? = null
@@ -104,13 +108,17 @@ class AutoTrackingService : Service() {
     private var currentPowerMode: PowerMode? = null
     private var isLocationUpdatesRegistered = false
     private var watchdogJob: Job? = null
+    private var lastWidgetUpdateMillis: Long = 0L
+    private var lastMaintenanceCheckOdometerKm: Double = 0.0
 
     // Active ride session tracking (automatically started on movement, saved on park)
     private var activeSessionStartMs: Long = 0L
     private var activeSessionDistanceKm: Double = 0.0
     private var activeSessionDurationSec: Long = 0L
     private var activeSessionMaxSpeedKmh: Float = 0f
+    private var activeSessionMinSpeedKmh: Float = 0f
     private val activeRoutePoints = ArrayList<RoutePoint>()
+    private val activeMilestones = ArrayList<RouteMilestone>()
     private var lastMovingTimestampMs: Long = 0L
 
     private val locationCallback = object : LocationCallback() {
@@ -174,6 +182,7 @@ class AutoTrackingService : Service() {
         val app = application as MotoOdoApplication
         odometerPreferences = app.odometerPreferences
         tripRepository = app.tripRepository
+        maintenanceNotificationController = MaintenanceNotificationController(this, tripRepository)
         fusedLocationClient = LocationServices.getFusedLocationProviderClient(this)
         notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
@@ -196,8 +205,11 @@ class AutoTrackingService : Service() {
                 activeSessionDistanceKm = snapshot.activeSessionDistanceKm
                 activeSessionDurationSec = snapshot.activeSessionDurationSeconds
                 activeSessionMaxSpeedKmh = snapshot.activeSessionMaxSpeedKmh
+                activeSessionMinSpeedKmh = snapshot.activeSessionMinSpeedKmh
                 activeRoutePoints.clear()
                 activeRoutePoints.addAll(RouteJsonCodec.decodeRoutePoints(snapshot.activeSessionRouteJson))
+                activeMilestones.clear()
+                activeMilestones.addAll(MilestoneJsonCodec.decode(snapshot.activeSessionMilestonesJson))
             }
             TelemetryStateHolder.syncFromPersisted(
                 totalOdoKm = snapshot.totalOdometerKm,
@@ -358,24 +370,41 @@ class AutoTrackingService : Service() {
                     activeSessionDistanceKm = 0.0
                     activeSessionDurationSec = 0L
                     activeSessionMaxSpeedKmh = 0f
+                    activeSessionMinSpeedKmh = 0f
                     activeRoutePoints.clear()
+                    activeMilestones.clear()
                 }
 
                 lastMovingTimestampMs = now
+                val previousDistanceKm = activeSessionDistanceKm
+                val previousPoint = activeRoutePoints.lastOrNull()
                 activeSessionDistanceKm += result.deltaDistanceKm
                 activeSessionDurationSec += result.deltaMovingDurationSeconds
                 if (result.currentSpeedKmh > activeSessionMaxSpeedKmh) {
                     activeSessionMaxSpeedKmh = result.currentSpeedKmh
                 }
+                if (result.currentSpeedKmh > 0f &&
+                    (activeSessionMinSpeedKmh <= 0f || result.currentSpeedKmh < activeSessionMinSpeedKmh)
+                ) {
+                    activeSessionMinSpeedKmh = result.currentSpeedKmh
+                }
 
-                activeRoutePoints.add(
-                    RoutePoint(
+                val currentPoint = RoutePoint(
                         lat = fix.latitude,
                         lng = fix.longitude,
                         speedKmh = result.currentSpeedKmh,
                         timestamp = now
                     )
+                activeRoutePoints.add(currentPoint)
+                val newMilestones = MilestoneTracker.crossings(
+                    previousDistanceKm = previousDistanceKm,
+                    newDistanceKm = activeSessionDistanceKm,
+                    intervalMeters = currentSettings.milestoneInterval.meters,
+                    previousPoint = previousPoint,
+                    currentPoint = currentPoint,
+                    existingDistancesMeters = activeMilestones.asSequence().map { it.distanceMeters }.toSet()
                 )
+                activeMilestones += newMilestones
 
                 val encodedRoute = RouteJsonCodec.encodeRoutePoints(activeRoutePoints)
                 odometerPreferences.recordMovementDelta(
@@ -386,8 +415,18 @@ class AutoTrackingService : Service() {
                     activeSessionDurationSec = activeSessionDurationSec,
                     activeSessionStartMs = activeSessionStartMs,
                     activeSessionMaxSpeed = activeSessionMaxSpeedKmh,
-                    activeSessionRouteJson = encodedRoute
+                    activeSessionMinSpeed = activeSessionMinSpeedKmh,
+                    activeSessionRouteJson = encodedRoute,
+                    activeSessionMilestonesJson = MilestoneJsonCodec.encode(activeMilestones)
                 )
+                val currentPermanentOdometer = TelemetryStateHolder.telemetryState.value.totalOdometerKm + result.deltaDistanceKm
+                if (currentPermanentOdometer - lastMaintenanceCheckOdometerKm >= 0.1) {
+                    lastMaintenanceCheckOdometerKm = currentPermanentOdometer
+                    maintenanceNotificationController.evaluate(currentPermanentOdometer)
+                }
+                if (newMilestones.isNotEmpty()) {
+                    com.example.widget.MotoOdoWidgetProvider.updateAllWidgets(this@AutoTrackingService)
+                }
             }
 
             TelemetryStateHolder.updateState { current ->
@@ -404,6 +443,8 @@ class AutoTrackingService : Service() {
                     activeRideDistanceKm = activeSessionDistanceKm,
                     activeRideDurationSeconds = activeSessionDurationSec,
                     currentRoutePoints = activeRoutePoints.toList(),
+                    currentMilestones = activeMilestones.toList(),
+                    minMovingSpeedKmh = activeSessionMinSpeedKmh,
                     statusDetailMessage = result.statusReason
                 )
             }
@@ -502,20 +543,36 @@ class AutoTrackingService : Service() {
                 durationSeconds = durSec,
                 avgSpeedKmh = avgSpd,
                 maxSpeedKmh = maxSpd,
+                minMovingSpeedKmh = activeSessionMinSpeedKmh,
                 startCoordLabel = startLabel,
                 endCoordLabel = endLabel,
                 routePointsJson = RouteJsonCodec.encodeRoutePoints(activeRoutePoints),
                 isSimulated = false
             )
-            tripRepository.insertTrip(tripEntity)
+            tripRepository.insertCompletedTrip(
+                trip = tripEntity,
+                points = activeRoutePoints,
+                milestones = activeMilestones.map { milestone ->
+                    MilestoneEntity(
+                        tripId = null,
+                        sessionStartMillis = startMs,
+                        distanceMeters = milestone.distanceMeters,
+                        latitude = milestone.lat,
+                        longitude = milestone.lng,
+                        timestampMillis = milestone.timestamp
+                    )
+                }
+            )
         }
 
         activeSessionStartMs = 0L
         activeSessionDistanceKm = 0.0
         activeSessionDurationSec = 0L
         activeSessionMaxSpeedKmh = 0f
+        activeSessionMinSpeedKmh = 0f
         lastMovingTimestampMs = 0L
         activeRoutePoints.clear()
+        activeMilestones.clear()
         odometerPreferences.clearActiveSessionState()
     }
 
@@ -672,9 +729,14 @@ class AutoTrackingService : Service() {
     }
 
     private fun updateNotificationNow() {
-        com.example.widget.MotoOdoWidgetProvider.updateAllWidgets(this)
-        if (!currentSettings.notificationsEnabled) return
         val state = TelemetryStateHolder.telemetryState.value
+        val now = System.currentTimeMillis()
+        val widgetInterval = if (state.motionStatus == MotionStatus.MOVING) 30_000L else 120_000L
+        if (lastWidgetUpdateMillis == 0L || now - lastWidgetUpdateMillis >= widgetInterval) {
+            lastWidgetUpdateMillis = now
+            com.example.widget.MotoOdoWidgetProvider.updateAllWidgets(this)
+        }
+        if (!currentSettings.notificationsEnabled) return
         if (!state.isAutoTrackingEnabled) return
         runCatching {
             notificationManager.notify(NOTIFICATION_ID, buildLiveNotification(state))

@@ -6,10 +6,19 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.data.OdometerPreferences
+import com.example.data.FuelConfigEntity
+import com.example.data.ExplorationPointEntity
+import com.example.data.MaintenanceHistoryEntity
+import com.example.data.MaintenanceItemEntity
+import com.example.data.MilestoneEntity
 import com.example.data.TripEntity
 import com.example.data.TripRepository
 import com.example.model.GpsAccuracyFilter
 import com.example.model.LiveTelemetryState
+import com.example.model.MaintenanceSummary
+import com.example.model.MaintenanceThresholds
+import com.example.model.MaintenanceType
+import com.example.model.MilestoneInterval
 import com.example.model.PowerMode
 import com.example.model.SensitivityLevel
 import com.example.model.SettingsState
@@ -54,16 +63,36 @@ class MotoOdoViewModel(
             initialValue = emptyList()
         )
 
+    val explorationState: StateFlow<List<ExplorationPointEntity>> = tripRepository.explorationPointsFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val milestonesState: StateFlow<List<MilestoneEntity>> = tripRepository.milestonesFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val maintenanceState: StateFlow<List<MaintenanceSummary>> = tripRepository.maintenanceStateFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val maintenanceHistoryState: StateFlow<List<MaintenanceHistoryEntity>> = tripRepository.maintenanceHistoryFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val fuelConfigsState: StateFlow<List<FuelConfigEntity>> = tripRepository.fuelConfigsFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     val statisticsState: StateFlow<RideStatistics> = combine(
         tripRepository.allTripsFlow,
         odometerPreferences.persistedDataFlow,
-        TelemetryStateHolder.telemetryState
-    ) { trips, persisted, live ->
+        TelemetryStateHolder.telemetryState,
+        tripRepository.fuelConfigsFlow
+    ) { trips, persisted, live, fuelConfigs ->
+        val activeFuelConfig = fuelConfigs.firstOrNull()
         StatisticsCalculator.compute(
             trips = trips,
             permanentTotalOdometerKm = maxOf(persisted.totalOdometerKm, live.totalOdometerKm),
             activeTripDistanceKm = live.activeRideDistanceKm,
-            activeTripDurationSeconds = live.activeRideDurationSeconds
+            activeTripDurationSeconds = live.activeRideDurationSeconds,
+            activeMinMovingSpeedKmh = live.minMovingSpeedKmh,
+            fuelKmPerLiter = activeFuelConfig?.kmPerLiter ?: 40.0,
+            fuelPricePerLiter = activeFuelConfig?.pricePerLiter ?: 10_000.0
         )
     }.stateIn(
         scope = viewModelScope,
@@ -78,6 +107,7 @@ class MotoOdoViewModel(
         viewModelScope.launch {
             odometerPreferences.cleanUpSimulationResidueOnce()
             tripRepository.deleteSimulatedTrips()
+            tripRepository.ensureV2Defaults()
             odometerPreferences.persistedDataFlow.collect { persisted ->
                 TelemetryStateHolder.syncFromPersisted(
                     totalOdoKm = persisted.totalOdometerKm,
@@ -237,6 +267,57 @@ class MotoOdoViewModel(
     fun setNotificationsEnabled(enabled: Boolean) {
         viewModelScope.launch {
             odometerPreferences.setNotificationsEnabled(enabled)
+        }
+    }
+
+    fun setMilestoneInterval(interval: MilestoneInterval) {
+        viewModelScope.launch {
+            odometerPreferences.setMilestoneInterval(interval)
+            showMessage("Interval milestone: ${interval.label}")
+        }
+    }
+
+    fun updateMaintenance(
+        type: MaintenanceType,
+        thresholds: MaintenanceThresholds,
+        lastServiceOdometerKm: Double,
+        lastServiceAtMillis: Long,
+        optionalIntervalDays: Int?
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            tripRepository.upsertMaintenanceItem(
+                MaintenanceItemEntity(
+                    type = type.name,
+                    yellowThresholdKm = thresholds.yellowKm,
+                    orangeThresholdKm = thresholds.orangeKm,
+                    redThresholdKm = thresholds.redKm,
+                    lastServiceOdometerKm = lastServiceOdometerKm.coerceAtLeast(0.0),
+                    lastServiceAtMillis = lastServiceAtMillis,
+                    optionalIntervalDays = optionalIntervalDays?.takeIf { it > 0 }
+                )
+            )
+            showMessage("Pengingat ${type.label} diperbarui")
+        }
+    }
+
+    fun resetMaintenance(type: MaintenanceType, note: String = "") {
+        viewModelScope.launch(Dispatchers.IO) {
+            tripRepository.resetMaintenance(type, telemetryState.value.totalOdometerKm, note)
+            showMessage("${type.label} di-reset tanpa mengubah odometer permanen")
+        }
+    }
+
+    fun setFuelConfig(kmPerLiter: Double, pricePerLiter: Double, fuelType: String?) {
+        viewModelScope.launch(Dispatchers.IO) {
+            tripRepository.setFuelConfig(kmPerLiter, pricePerLiter, fuelType)
+            showMessage("Konfigurasi estimasi bensin disimpan mulai hari ini")
+        }
+    }
+
+    fun deleteExplorationData() {
+        viewModelScope.launch(Dispatchers.IO) {
+            tripRepository.deleteExplorationData()
+            showMessage("Data Exploration Map dihapus terpisah dari odometer")
         }
     }
 

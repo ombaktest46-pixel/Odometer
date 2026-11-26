@@ -12,6 +12,11 @@ android {
   namespace = "com.example"
   compileSdk { version = release(36) { minorApiLevel = 1 } }
 
+  ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
+    arg("room.incremental", "true")
+  }
+
   defaultConfig {
     applicationId = "com.aistudio.motoodo.vxkrmp"
     minSdk = 24

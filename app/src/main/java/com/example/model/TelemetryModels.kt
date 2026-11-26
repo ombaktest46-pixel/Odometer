@@ -158,6 +158,13 @@ data class RoutePoint(
     val timestamp: Long
 )
 
+data class RouteMilestone(
+    val distanceMeters: Int,
+    val lat: Double,
+    val lng: Double,
+    val timestamp: Long
+)
+
 data class SettingsState(
     val isAutoTrackingEnabled: Boolean = false,
     val sensitivityLevel: SensitivityLevel = SensitivityLevel.MEDIUM,
@@ -169,9 +176,10 @@ data class SettingsState(
     val isSpeedLimitEnabled: Boolean = false,
     val speedLimitKmh: Float = 80f,
     val speedAlertMode: SpeedAlertMode = SpeedAlertMode.VIBRATE_AND_SOUND,
-    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val themeMode: ThemeMode = ThemeMode.DARK,
     val bikeName: String = "Motor Saya",
-    val widgetTheme: WidgetThemeStyle = WidgetThemeStyle.LAVENDER
+    val widgetTheme: WidgetThemeStyle = WidgetThemeStyle.LAVENDER,
+    val milestoneInterval: MilestoneInterval = MilestoneInterval.KM1
 )
 
 data class LiveTelemetryState(
@@ -192,6 +200,8 @@ data class LiveTelemetryState(
     val lastLatitude: Double? = null,
     val lastLongitude: Double? = null,
     val currentRoutePoints: List<RoutePoint> = emptyList(),
+    val currentMilestones: List<RouteMilestone> = emptyList(),
+    val minMovingSpeedKmh: Float = 0f,
     val statusDetailMessage: String = "Siap memantau pergerakan motor otomatis",
     val isSpeedLimitEnabled: Boolean = false,
     val speedLimitKmh: Float = 80f,
