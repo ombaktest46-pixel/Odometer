@@ -13,6 +13,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Calendar
 
 class ExampleUnitTest {
 
@@ -117,7 +118,10 @@ class ExampleUnitTest {
         assertEquals(2, decoded.size)
         assertEquals(52f, decoded[1].speedKmh, 0.01f)
 
-        val now = System.currentTimeMillis()
+        val now = Calendar.getInstance().apply {
+            set(2026, Calendar.NOVEMBER, 27, 12, 0, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
         val trips = listOf(
             TripEntity(
                 id = 1L,
