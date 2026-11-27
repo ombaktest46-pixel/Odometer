@@ -15,4 +15,6 @@
 .cxx
 local.properties
 .env
+google-services.json
 debug.keystore
+my-upload-key.jks

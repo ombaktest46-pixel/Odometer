@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.MyApplication.Starting" parent="Theme.MyApplication">
-        <item name="android:windowSplashScreenBackground">#101820</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_foreground</item>
-        <item name="android:windowSplashScreenAnimationDuration">220</item>
-        <item name="android:windowSplashScreenIconBackgroundColor">#19252E</item>
-        <item name="android:postSplashScreenTheme">@style/Theme.MyApplication</item>
+    <style name="Theme.MyApplication.Starting" parent="Theme.SplashScreen.IconBackground">
+        <item name="windowSplashScreenBackground">#101820</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+        <item name="windowSplashScreenAnimationDuration">220</item>
+        <item name="windowSplashScreenIconBackgroundColor">#19252E</item>
+        <item name="postSplashScreenTheme">@style/Theme.MyApplication</item>
     </style>
 </resources>

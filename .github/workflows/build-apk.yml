@@ -81,6 +81,16 @@ jobs:
             cp .env.example .env
           fi
 
+      - name: Restore Google Services Configuration (Optional)
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
+            echo "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > app/google-services.json
+          else
+            echo "Firebase is not enabled; skipping Google Services configuration."
+          fi
+
       - name: Build Debug & Release APKs with Gradle
         env:
           KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
