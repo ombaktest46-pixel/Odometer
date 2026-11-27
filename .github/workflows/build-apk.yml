@@ -91,13 +91,33 @@ jobs:
             echo "Firebase is not enabled; skipping Google Services configuration."
           fi
 
+      - name: Run Unit Tests
+        env:
+          KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD || 'android' }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || 'android' }}
+        run: |
+          gradle testDebugUnitTest --no-parallel --info --stacktrace
+
+      - name: Upload Unit Test Reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: MOTO-ODO-test-reports-${{ github.run_number }}
+          path: |
+            app/build/reports/tests/testDebugUnitTest/
+            app/build/test-results/testDebugUnitTest/
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Build Debug & Release APKs with Gradle
         env:
           KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD || 'android' }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || 'android' }}
         run: |
-          gradle testDebugUnitTest assembleDebug assembleRelease --stacktrace
+          gradle assembleDebug --no-parallel --stacktrace
+          gradle assembleRelease --no-parallel --stacktrace
 
       - name: Prepare Branded APK Output Files
         run: |
